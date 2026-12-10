@@ -28,6 +28,7 @@ const ALLOWED: sanitizeHtml.IOptions = {
   allowedAttributes: { a: ["href", "target", "rel"], img: ["src", "alt", "width", "height"] },
   allowedSchemes: ["https", "mailto"],
   allowedSchemesByTag: { img: ["https"] },
+  allowProtocolRelative: false,
   transformTags: {
     a: sanitizeHtml.simpleTransform("a", { target: "_blank", rel: "noopener noreferrer" }),
   },
@@ -62,7 +63,24 @@ function renderMath(tex: string, displayMode: boolean): string {
  */
 export function renderRichText(html: string): string {
   const clean = sanitizeHtml(html, ALLOWED);
+  // Math is rendered in text only: never inside a tag, an attribute such as alt text, or code.
+  // The sanitizer escapes < and > everywhere else, so splitting on tags is safe here.
+  let literal = 0;
   return clean
+    .split(/(<[^>]*>)/)
+    .map((part) => {
+      if (part.startsWith("<")) {
+        if (/^<(code|pre)[\s>]/.test(part)) literal++;
+        else if (/^<\/(code|pre)>/.test(part)) literal = Math.max(0, literal - 1);
+        return part;
+      }
+      return literal > 0 ? part : renderMathIn(part);
+    })
+    .join("");
+}
+
+function renderMathIn(text: string): string {
+  return text
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex: string) => renderMath(tex, true))
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => renderMath(tex, true))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => renderMath(tex, false))

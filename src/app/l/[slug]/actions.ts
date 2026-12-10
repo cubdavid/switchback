@@ -8,7 +8,10 @@ import * as play from "@/server/play";
 // `token` is the fallback for browsers that block the cookie inside an iframe.
 
 const joinSchema = z.object({
-  name: z.string().trim().min(1, "Enter your name.").max(120),
+  name: z
+    .string()
+    .transform((n) => n.replaceAll("\u0000", "").trim())
+    .pipe(z.string().min(1, "Enter your name.").max(120)),
   email: z
     .email("Enter a valid email address.")
     .max(254)
@@ -32,6 +35,11 @@ export async function joinLesson(slug: string, input: { name: string; email: str
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Check your name and email." };
   const { learner, token } = await play.createLearner(parsed.data.name, parsed.data.email);
   return { ok: true, token, session: await play.startOrResume(lesson, learner) };
+}
+
+/** "Not you?": forget the learner on this browser. Nothing is deleted from the gradebook. */
+export async function leaveLesson(): Promise<void> {
+  await play.forgetLearner();
 }
 
 export async function startLesson(slug: string, token?: string | null): Promise<SessionState | null> {
@@ -108,7 +116,7 @@ export async function postToDiscussion(
     ctx.lesson,
     ctx.learner,
     String(interactionId),
-    String(body ?? ""),
+    String(body ?? "").replaceAll("\u0000", ""),
     parentId ? String(parentId) : null,
   );
 }

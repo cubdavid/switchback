@@ -6,6 +6,7 @@ import {
   getDiscussion,
   getPollResults,
   joinLesson,
+  leaveLesson,
   postToDiscussion,
   retakeLesson,
   saveProgress,
@@ -17,7 +18,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { INTERACTION_LABELS, type JumpTarget } from "@/lib/interactions/schema";
-import { afterJump, type EngineState, initialState, step } from "@/lib/player/engine";
+import {
+  afterJump,
+  type EngineInteraction,
+  type EngineState,
+  initialState,
+  remainingAtEnd,
+  SKIP_TOLERANCE,
+  step,
+} from "@/lib/player/engine";
 import type { ClipView, LessonView, SessionState, SubmitResult, Visitor } from "@/lib/player/types";
 import { formatTimestamp } from "@/lib/time";
 import { type CardApi, InteractionCard } from "./interaction-card";
@@ -41,14 +50,38 @@ function readToken(): string | null {
 }
 
 function loadFor(lesson: LessonView, session: SessionState): ClipLoad {
+  // A finished attempt replays from the beginning of the first clip.
+  if (session.attempt.completed) {
+    const startSec = lesson.clips[0]?.startSec ?? 0;
+    return { index: 0, startSec, furthest: startSec, autoplay: false, nonce: 0 };
+  }
   const index = Math.max(
     0,
     lesson.clips.findIndex((c) => c.position === session.attempt.clipPosition),
   );
-  const clip = lesson.clips[index];
-  // A finished attempt replays from the beginning.
-  const startSec = session.attempt.completed ? (clip?.startSec ?? 0) : session.attempt.positionSec;
-  return { index, startSec, furthest: session.attempt.furthestSec, autoplay: false, nonce: 0 };
+  return {
+    index,
+    startSec: session.attempt.positionSec,
+    furthest: session.attempt.furthestSec,
+    autoplay: false,
+    nonce: 0,
+  };
+}
+
+/** The current clip's interactions, in the shape the engine reads. */
+function engineInteractions(session: SessionState, clip: ClipView): EngineInteraction[] {
+  const open = !session.attempt.completed;
+  return session.interactions
+    .filter((i) => i.clipPosition === clip.position)
+    .map((i) => {
+      const r = session.responses[i.id];
+      return {
+        id: i.id,
+        timeSec: i.timeSec,
+        position: i.position,
+        needsResponse: open && (!r || r.canRetry),
+      };
+    });
 }
 
 export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
@@ -62,6 +95,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
   const [announcement, setAnnouncement] = useState("");
   const [videoError, setVideoError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [completeFailed, setCompleteFailed] = useState(false);
 
   const tokenRef = useRef<string | null>(null);
   const controllerRef = useRef<VideoController | null>(null);
@@ -73,6 +107,10 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
   const queueRef = useRef(queue);
   const loadRef = useRef(load);
   const endedRef = useRef(false);
+  /** The video reached its end while questions were still waiting: finish after the last one. */
+  const pendingEndRef = useRef(false);
+  const rateRef = useRef(1);
+  const lastTickRef = useRef(0);
   const lastSaveRef = useRef(0);
   const announceCount = useRef(0);
   useEffect(() => {
@@ -163,11 +201,64 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
     await persist();
     const done = await completeLesson(lesson.slug, tokenRef.current).catch(() => null);
     if (done) {
+      setCompleteFailed(false);
       setSession(done);
       announce("Lesson complete. Your score is in the panel.");
       outlineRef.current?.focus();
+    } else {
+      // `endedRef` stays set so the loop does not retry on its own. The alert offers a retry.
+      setCompleteFailed(true);
     }
   }, [lesson, announce, persist]);
+
+  /** The largest forward move that still counts as watching, given how long the timer slept. */
+  const maxStep = useCallback(() => {
+    const elapsed = lastTickRef.current ? (Date.now() - lastTickRef.current) / 1000 : 0;
+    return Math.max(SKIP_TOLERANCE, elapsed * Math.max(1, rateRef.current) * 1.5 + 1);
+  }, []);
+
+  const openQuestions = useCallback(
+    (ids: string[], at: number) => {
+      const current = sessionRef.current;
+      queueRef.current = ids;
+      setQueue(ids);
+      const first = current?.interactions.find((i) => i.id === ids[0]);
+      announce(`Video paused. ${first ? INTERACTION_LABELS[first.type] : "Question"} in the panel.`);
+      void persist(at);
+    },
+    [announce, persist],
+  );
+
+  // The video reported its own end. A drag to the end is still a skip, and questions placed
+  // at the very end still open before the clip finishes.
+  const handleEnded = useCallback(async () => {
+    const controller = controllerRef.current;
+    const engine = engineRef.current;
+    const current = sessionRef.current;
+    const currentLoad = loadRef.current;
+    if (!controller || !engine || !current || !currentLoad) return;
+    if (endedRef.current || queueRef.current.length > 0) return;
+    const clipNow = lesson.clips[currentLoad.index];
+    if (!clipNow) return;
+    const cur = await controller.getCurrentTime();
+    if (controllerRef.current !== controller) return;
+    if (!lesson.settings.allowSkipAhead && cur > engine.furthest + maxStep()) {
+      engineRef.current = { ...engine, prev: engine.furthest };
+      controller.seekTo(engine.furthest);
+      announce("Skipping ahead is turned off for this lesson. The video moved back to where you left off.");
+      return;
+    }
+    const waiting = remainingAtEnd(engine, clipNow, engineInteractions(current, clipNow));
+    if (waiting.length > 0) {
+      const at = Math.max(cur, engine.prev);
+      engineRef.current = { prev: at, furthest: Math.max(engine.furthest, at) };
+      pendingEndRef.current = true;
+      controller.pause();
+      openQuestions(waiting, at);
+      return;
+    }
+    void finishClip();
+  }, [lesson, announce, finishClip, maxStep, openQuestions]);
 
   // Create the player for the current clip.
   const sessionId = session?.attempt.id;
@@ -176,6 +267,9 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
     if (!mount || !clip || !load || !sessionId) return;
     let cancelled = false;
     endedRef.current = false;
+    pendingEndRef.current = false;
+    rateRef.current = 1;
+    lastTickRef.current = 0;
     engineRef.current = initialState(clip, load.startSec, load.furthest);
     lastSaveRef.current = Date.now();
     createVideo(
@@ -195,9 +289,11 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
             announce("Answer the question in the panel to continue the video.");
           }
         },
-        onEnded: () => void finishClip(),
+        onEnded: () => void handleEnded(),
         onRateChange: (rate) => {
+          rateRef.current = rate;
           if (!lesson.settings.allowSpeedChange && rate !== 1) {
+            rateRef.current = 1;
             controllerRef.current?.setRate(1);
             announce("Playback speed is locked for this lesson.");
           }
@@ -231,26 +327,17 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
       const controller = controllerRef.current;
       const engine = engineRef.current;
       const current = sessionRef.current;
+      const allowed = maxStep();
+      lastTickRef.current = Date.now();
       if (busy || !controller || !engine || !current || queueRef.current.length > 0 || endedRef.current)
         return;
       busy = true;
       try {
         const cur = await controller.getCurrentTime();
         if (controllerRef.current !== controller || queueRef.current.length > 0) return;
-        const open = !current.attempt.completed;
-        const interactions = current.interactions
-          .filter((i) => i.clipPosition === clip.position)
-          .map((i) => {
-            const r = current.responses[i.id];
-            return {
-              id: i.id,
-              timeSec: i.timeSec,
-              position: i.position,
-              needsResponse: open && (!r || r.canRetry),
-            };
-          });
-        const result = step(engine, cur, clip, interactions, {
+        const result = step(engine, cur, clip, engineInteractions(current, clip), {
           allowSkipAhead: lesson.settings.allowSkipAhead,
+          maxStep: allowed,
         });
         engineRef.current = result.state;
         for (const action of result.actions) {
@@ -264,11 +351,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
           } else if (action.type === "open") {
             controller.pause();
             if (Math.abs(cur - action.at) > 0.3) controller.seekTo(action.at);
-            queueRef.current = action.ids;
-            setQueue(action.ids);
-            const first = current.interactions.find((i) => i.id === action.ids[0]);
-            announce(`Video paused. ${first ? INTERACTION_LABELS[first.type] : "Question"} in the panel.`);
-            void persist(action.at);
+            openQuestions(action.ids, action.at);
           } else {
             void finishClip();
           }
@@ -278,7 +361,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
       }
     }, TICK_MS);
     return () => window.clearInterval(timer);
-  }, [clip, sessionId, lesson.settings.allowSkipAhead, announce, finishClip, persist]);
+  }, [clip, sessionId, lesson.settings.allowSkipAhead, announce, finishClip, maxStep, openQuestions]);
 
   // Save the position every few seconds and when the tab is hidden.
   useEffect(() => {
@@ -296,8 +379,16 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
 
   // Move keyboard focus to the question when one opens.
   const activeId = queue[0];
+  const hadActive = useRef(false);
   useEffect(() => {
-    if (activeId) headingRef.current?.focus();
+    if (activeId) {
+      hadActive.current = true;
+      headingRef.current?.focus();
+    } else if (hadActive.current) {
+      // The question closed and the outline is back on screen: keep focus in the panel.
+      hadActive.current = false;
+      outlineRef.current?.focus();
+    }
   }, [activeId]);
 
   const api: CardApi = useMemo(
@@ -335,7 +426,12 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
     queueRef.current = rest;
     setQueue(rest);
     if (rest.length > 0) return;
-    outlineRef.current?.focus();
+    const atEnd = pendingEndRef.current;
+    pendingEndRef.current = false;
+    if (atEnd && !jump) {
+      void finishClip();
+      return;
+    }
     if (jump) {
       const targetIndex = lesson.clips.findIndex((c) => c.position === jump.clipPosition);
       if (targetIndex >= 0 && targetIndex !== currentLoad.index) {
@@ -368,6 +464,16 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
     }
   }
 
+  async function handleLeave() {
+    await leaveLesson().catch(() => undefined);
+    try {
+      window.sessionStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // Storage is blocked, so there is nothing to clear.
+    }
+    window.location.reload();
+  }
+
   const active = session?.interactions.find((i) => i.id === activeId);
   const answeredCount = session ? lesson.outline.filter((o) => session.responses[o.id]).length : 0;
 
@@ -390,6 +496,26 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
           >
             {videoError}
           </p>
+        )}
+        {completeFailed && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-3 rounded-md border border-destructive bg-card px-3 py-2 text-sm font-medium"
+          >
+            <span>The lesson did not finish saving. Check your connection.</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setCompleteFailed(false);
+                endedRef.current = false;
+                void finishClip();
+              }}
+            >
+              Try again
+            </Button>
+          </div>
         )}
         {session && (
           <p className="text-sm text-muted-foreground">
@@ -428,6 +554,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
               begin(r.session);
               return null;
             }}
+            onLeave={handleLeave}
             onStart={async () => {
               setStarting(true);
               const s = await startLesson(lesson.slug, tokenRef.current).catch(() => null);
@@ -522,12 +649,24 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
                   );
                 })}
               </ol>
-              <p className="text-sm text-muted-foreground">Signed in as {session.learnerName}.</p>
+              <p className="text-sm text-muted-foreground">
+                Signed in as {session.learnerName}.{" "}
+                <NotYou name={session.learnerName} onLeave={handleLeave} />
+              </p>
             </section>
           </>
         )}
       </aside>
     </div>
+  );
+}
+
+/** Lets the next person on a shared computer start as themselves. */
+function NotYou({ name, onLeave }: { name: string; onLeave: () => void }) {
+  return (
+    <button type="button" onClick={onLeave} className="font-medium text-primary underline underline-offset-4">
+      Not {name}? Start as someone else
+    </button>
   );
 }
 
@@ -537,12 +676,14 @@ function JoinPanel({
   starting,
   onJoin,
   onStart,
+  onLeave,
 }: {
   lesson: LessonView;
   visitor: Visitor;
   starting: boolean;
   onJoin: (name: string, email: string) => Promise<string | null>;
   onStart: () => void;
+  onLeave: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const total = lesson.outline.reduce((sum, o) => sum + o.points, 0);
@@ -563,6 +704,9 @@ function JoinPanel({
         <Button type="button" className="self-start" disabled={starting} onClick={onStart}>
           {starting ? "Starting…" : "Start lesson"}
         </Button>
+        <p className="text-sm text-muted-foreground">
+          <NotYou name={visitor.learnerName} onLeave={onLeave} />
+        </p>
       </section>
     );
   }

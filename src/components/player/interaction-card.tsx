@@ -29,8 +29,8 @@ type Props = {
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 };
 
-export function Rich({ html, className }: { html: string; className?: string }) {
-  return <div className={`rich ${className ?? ""}`} dangerouslySetInnerHTML={{ __html: html }} />;
+export function Rich({ html, className, id }: { html: string; className?: string; id?: string }) {
+  return <div id={id} className={`rich ${className ?? ""}`} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 const OUTCOME_TEXT = {
@@ -153,16 +153,13 @@ export function InteractionCard({ interaction, previous, api, onResult, onContin
         </div>
       </div>
 
-      <Rich html={interaction.promptHtml} className="text-[0.95rem] leading-relaxed" />
-      <span id={promptId} className="sr-only">
-        {INTERACTION_LABELS[interaction.type]} question
-      </span>
+      <Rich id={promptId} html={interaction.promptHtml} className="text-[0.95rem] leading-relaxed" />
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         <Body
           body={body}
           interactionId={interaction.id}
-          labelledBy={promptId}
+          labelledBy={`${promptId}-heading ${promptId}`}
           locked={locked}
           choiceId={choiceId}
           setChoiceId={setChoiceId}
@@ -185,9 +182,22 @@ export function InteractionCard({ interaction, previous, api, onResult, onContin
         )}
 
         {!answered && (
-          <Button type="submit" disabled={busy} className="self-start">
-            {busy ? "Saving…" : submitLabel}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>
+              {busy ? "Saving…" : submitLabel}
+            </Button>
+            {tries > 0 && (
+              // Already answered once: the learner may keep that score and move on.
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => onContinue(result?.jump ?? null)}
+              >
+                Keep my score and continue
+              </Button>
+            )}
+          </div>
         )}
       </form>
 
@@ -312,7 +322,7 @@ function Body(p: BodyProps) {
       const total = body.parts.filter((part) => "blankId" in part).length;
       let n = 0;
       return (
-        <p className="text-sm leading-loose">
+        <div role="group" aria-labelledby={p.labelledBy} className="text-sm leading-loose">
           {body.parts.map((part, i) =>
             "text" in part ? (
               <span key={i}>{part.text}</span>
@@ -331,7 +341,7 @@ function Body(p: BodyProps) {
               />
             ),
           )}
-        </p>
+        </div>
       );
     }
     case "FREE_RESPONSE":

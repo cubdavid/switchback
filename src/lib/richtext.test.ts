@@ -39,6 +39,19 @@ describe("rich text", () => {
 
   it("does not let math smuggle in markup", () => {
     const html = renderRichText("$\\href{javascript:alert(1)}{x}$ $\\text{<img src=x onerror=alert(1)>}$");
-    expect(html).not.toMatch(/href="javascript|<img/);
+    expect(html).not.toMatch(/href="javascript|onerror/);
+  });
+
+  it("leaves math markers inside attributes and code alone", () => {
+    const out = renderRichText(
+      '<p><img src="https://example.org/a.png" alt="cost $x$ here"> <code>$y$</code></p>',
+    );
+    expect(out).toContain('alt="cost $x$ here"');
+    expect(out).toContain("<code>$y$</code>");
+    expect(out).not.toContain("katex");
+  });
+
+  it("drops protocol-relative links", () => {
+    expect(renderRichText('<a href="//evil.example/x">x</a>')).not.toContain("evil.example");
   });
 });

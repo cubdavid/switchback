@@ -1,12 +1,17 @@
 import { z } from "zod";
 import type { InteractionConfig, InteractionTypeName } from "@/lib/interactions/schema";
 
+// Postgres text cannot hold a NUL character.
+const noNul = (text: string) => text.replaceAll("\u0000", "");
+
 /** What a learner submits for each interaction type. */
 export const answerSchemas = {
   MULTIPLE_CHOICE: z.object({ choiceId: z.string().min(1).max(100) }),
   CHECK_ALL: z.object({ choiceIds: z.array(z.string().min(1).max(100)).max(50) }),
-  FILL_BLANK: z.object({ blanks: z.record(z.string().max(100), z.string().max(500)) }),
-  FREE_RESPONSE: z.object({ text: z.string().trim().min(1).max(20000) }),
+  FILL_BLANK: z.object({ blanks: z.record(z.string().max(100), z.string().max(500).transform(noNul)) }),
+  FREE_RESPONSE: z.object({
+    text: z.string().transform(noNul).pipe(z.string().trim().min(1).max(20000)),
+  }),
   POLL: z.object({ choiceId: z.string().min(1).max(100) }),
   DISCUSSION: z.object({}),
   REFLECTIVE_PAUSE: z.object({}),
@@ -72,7 +77,8 @@ export function gradeAnswer<T extends InteractionTypeName>(
       const c = config as InteractionConfig<"FILL_BLANK">;
       const a = answer as Answer<"FILL_BLANK">;
       const right = c.blanks.filter((blank) => {
-        const given = normalize(a.blanks[blank.id] ?? "", blank.caseSensitive);
+        const typed = Object.hasOwn(a.blanks, blank.id) ? a.blanks[blank.id] : "";
+        const given = normalize(typed ?? "", blank.caseSensitive);
         return (
           given !== "" &&
           blank.accepted.some((accepted) => normalize(accepted, blank.caseSensitive) === given)

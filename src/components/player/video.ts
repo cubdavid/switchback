@@ -14,7 +14,8 @@ export type VideoEvents = {
   onPause?: () => void;
   onEnded?: () => void;
   onRateChange?: (rate: number) => void;
-  onError?: (message: string) => void;
+  /** null clears an earlier error. */
+  onError?: (message: string | null) => void;
 };
 
 export interface VideoController {
@@ -37,13 +38,18 @@ function loadYouTubeApi(): Promise<typeof YT> {
       previous?.();
       resolve(window.YT);
     };
-    const script = document.createElement("script");
-    script.src = "https://www.youtube.com/iframe_api";
-    script.async = true;
-    script.onerror = () => {
+    const fail = () => {
       youTubeApi = null;
       reject(new Error("The YouTube player did not load. Check your connection and reload."));
     };
+    const script = document.createElement("script");
+    script.src = "https://www.youtube.com/iframe_api";
+    script.async = true;
+    script.onerror = fail;
+    // The script can load without ever calling back (a blocker, a broken response).
+    window.setTimeout(() => {
+      if (!window.YT?.Player) fail();
+    }, 20_000);
     document.head.appendChild(script);
   });
   return youTubeApi;
@@ -88,7 +94,7 @@ async function createYouTube(
               } catch {
                 // The iframe is already gone.
               }
-              mount.replaceChildren();
+              mount.remove();
             },
           });
         },
@@ -120,7 +126,12 @@ async function createVimeo(
   player.on("playbackratechange", (data: { playbackRate: number }) =>
     events.onRateChange?.(data.playbackRate),
   );
-  player.on("error", () => events.onError?.("This video cannot be played. It may be private or removed."));
+  // The SDK also reports rejected method calls here (a blocked autoplay, a refused speed).
+  // Those carry a `method` and are not playback failures.
+  player.on("error", (data: { method?: string }) => {
+    if (!data?.method) events.onError?.("This video cannot be played. It may be private or removed.");
+  });
+  player.on("playing", () => events.onError?.(null));
   await player.ready();
   const frame = mount.querySelector("iframe");
   if (frame) {
@@ -138,7 +149,7 @@ async function createVimeo(
     setRate: (rate) => quiet(player.setPlaybackRate(rate)),
     destroy: () => {
       quiet(player.destroy());
-      mount.replaceChildren();
+      mount.remove();
     },
   };
 }
@@ -209,7 +220,7 @@ function createFake(mount: HTMLElement, source: VideoSource, events: VideoEvents
     },
     destroy: () => {
       window.clearInterval(timer);
-      mount.replaceChildren();
+      mount.remove();
     },
   };
 }
@@ -219,9 +230,15 @@ export function createVideo(
   source: VideoSource,
   events: VideoEvents,
 ): Promise<VideoController> {
-  mount.replaceChildren();
-  if (source.provider === "FAKE") return Promise.resolve(createFake(mount, source, events));
-  return source.provider === "YOUTUBE"
-    ? createYouTube(mount, source, events)
-    : createVimeo(mount, source, events);
+  // Each player lives in its own wrapper and removes only that wrapper when destroyed, so a
+  // player that is torn down late cannot wipe the one that replaced it.
+  const own = document.createElement("div");
+  own.style.width = "100%";
+  own.style.height = "100%";
+  mount.appendChild(own);
+  if (source.provider === "FAKE") return Promise.resolve(createFake(own, source, events));
+  const created =
+    source.provider === "YOUTUBE" ? createYouTube(own, source, events) : createVimeo(own, source, events);
+  created.catch(() => own.remove());
+  return created;
 }

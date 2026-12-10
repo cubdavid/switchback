@@ -38,13 +38,17 @@ Stage 1, learner player:
   sanitized on output.
 - Accessibility: focus moves to the question when the video pauses, a live region announces
   pauses, jumps and blocked skips, and every control has a label.
-- 80 unit tests and 10 end-to-end tests.
+- 88 unit tests and 12 end-to-end tests.
 
 Rules worth knowing (all covered by tests):
 - The best score across tries is kept.
 - Attempt limits apply to Multiple Choice, Check All and Fill in the Blank. Other types take one
   submission.
 - Interactions fire when playback crosses their timestamp. A seek does not fire them.
+- An interaction placed outside the trimmed range fires at the nearest edge. One placed inside a
+  skip segment fires where the segment starts. One placed on the very end fires before the clip ends.
+- Dragging to the end of the video counts as a skip when skip-ahead is off.
+- A zero-point question shows Correct or Not quite when answered and shows Done afterward.
 - A jump on the chosen answer beats the "on correct" or "on incorrect" jump. Partial credit counts
   as incorrect for jumps.
 - A lesson completes when the last clip ends. Unanswered questions score zero.
@@ -99,3 +103,27 @@ Deferred from the Stage 0 review:
 - Trail quiz and reflection legs need a queryable answers table (Stage 4).
 - An interaction's clip must belong to the same lesson. Check in the editor (Stage 2), along with
   jump targets pointing at real clips.
+
+Fixed after the Stage 1 review: end-of-video skip bypass, interactions that never fired (skip
+segments, trim edges, the natural end), a stuck screen when completion failed to save, one player
+removing the next player's frame, background-tab seek-back loops, focus lost after the last
+Continue, prompts not tied to their answer controls, math rendered inside attributes, false Vimeo
+errors, zero-point outcomes, a "Not you?" link for shared computers.
+
+Deferred from the Stage 1 review:
+- The server trusts the browser for watch progress. A learner who calls the server directly is
+  able to answer and complete without watching. Skip blocking is best-effort by design. Do not
+  treat completion as proof of watching.
+- No rate limit on joining a lesson or posting to a discussion. Add throttling in Stage 11.
+- Email is unverified on share links, so a learner is able to type another student's email. LTI
+  launches (Stage 6) carry a verified identity. The gradebook (Stage 3) should flag duplicates.
+- The learner token is kept in sessionStorage as the iframe fallback and lasts 180 days with no
+  revocation. Consider a shorter fallback token in Stage 11. It is signed with `AUTH_SECRET`
+  directly, not a derived key.
+- Poll results count every attempt, so a retake votes twice. Poll and discussion refresh reads the
+  full list every 5 seconds per viewer.
+- Anyone with a share link and any name is able to read classmates' names and posts in a discussion.
+- Web Embed must reject the app's own host (editor check, Stage 2).
+- Time-on-task loses up to 10 seconds per tab hide.
+- Manual check on real YouTube: resume on a cued video with a start time.
+- End-to-end tests leave learners in the test database and one assertion depends on test order.

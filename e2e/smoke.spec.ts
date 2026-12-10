@@ -40,7 +40,9 @@ test("instructor signs in by magic link, sees the demo lesson and signs out", as
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "Your lessons" })).toBeVisible();
   await expect(page.getByText("A year of carbon dioxide")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "A year of carbon dioxide" })).toContainText("8 interactions");
+  await expect(page.getByRole("listitem").filter({ hasText: "A year of carbon dioxide" })).toContainText(
+    "8 interactions",
+  );
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/");

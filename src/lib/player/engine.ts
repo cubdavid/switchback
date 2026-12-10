@@ -47,6 +47,39 @@ export function normalizeSkips(clip: EngineClip): SkipSegment[] {
   return merged;
 }
 
+/**
+ * Where an interaction fires. A time outside the trimmed range moves to the nearest edge and
+ * a time inside a skipped segment moves to the start of that segment, so every interaction
+ * that counts toward the score is reachable by watching.
+ */
+export function effectiveTime(clip: EngineClip, timeSec: number): number {
+  let t = Math.max(timeSec, clip.startSec);
+  if (clip.endSec !== null) t = Math.min(t, clip.endSec);
+  const end = clip.endSec;
+  // A segment that runs to the trimmed end also swallows an interaction placed on the end.
+  const skip = normalizeSkips(clip).find(
+    (s) => t > s.startSec && (t < s.endSec || (end !== null && s.endSec >= end)),
+  );
+  return skip ? skip.startSec : t;
+}
+
+/**
+ * Interactions still waiting past the last point seen, in order. The player opens these when
+ * the video reports its natural end, before the clip is finished.
+ */
+export function remainingAtEnd(
+  state: EngineState,
+  clip: EngineClip,
+  interactions: EngineInteraction[],
+): string[] {
+  return interactions
+    .filter((i) => i.needsResponse && effectiveTime(clip, i.timeSec) > state.prev)
+    .sort(
+      (a, b) => effectiveTime(clip, a.timeSec) - effectiveTime(clip, b.timeSec) || a.position - b.position,
+    )
+    .map((i) => i.id);
+}
+
 /** State for a clip that starts (or resumes) at `position`. */
 export function initialState(clip: EngineClip, position?: number, furthest?: number): EngineState {
   const start = Math.max(clip.startSec, position ?? clip.startSec);
@@ -64,7 +97,11 @@ export function step(
   cur: number,
   clip: EngineClip,
   interactions: EngineInteraction[],
-  options: { allowSkipAhead: boolean },
+  /**
+   * `maxStep` is the largest forward move that still counts as watching. The player raises it
+   * when its timer was slowed (a background tab) or the speed is above 1x.
+   */
+  options: { allowSkipAhead: boolean; maxStep?: number },
 ): { state: EngineState; actions: EngineAction[] } {
   // Before the trimmed start: move to the start.
   if (cur < clip.startSec - 0.25) {
@@ -75,17 +112,22 @@ export function step(
   }
 
   // Best-effort skip blocking: a forward seek past the furthest point watched is sent back.
-  if (!options.allowSkipAhead && cur > state.furthest + SKIP_TOLERANCE) {
+  const maxStep = Math.max(NATURAL_STEP_MAX, options.maxStep ?? 0);
+  if (!options.allowSkipAhead && cur > state.furthest + Math.max(SKIP_TOLERANCE, maxStep)) {
     return { state: { ...state, prev: state.furthest }, actions: [{ type: "seek", to: state.furthest }] };
   }
 
   const delta = cur - state.prev;
-  const natural = delta > 0 && delta <= NATURAL_STEP_MAX;
+  const natural = delta > 0 && delta <= maxStep;
+  const atEnd = clip.endSec !== null && cur >= clip.endSec - 0.05;
 
   // Interactions the playhead crossed while playing. Seeks do not trigger interactions.
   if (natural) {
+    // At the trimmed end, an interaction placed on the end itself still fires before the clip ends.
+    const upTo = atEnd && clip.endSec !== null ? Math.max(cur, clip.endSec) : cur;
     const crossed = interactions
-      .filter((i) => i.needsResponse && i.timeSec > state.prev && i.timeSec <= cur)
+      .map((i) => ({ ...i, timeSec: effectiveTime(clip, i.timeSec) }))
+      .filter((i) => i.needsResponse && i.timeSec > state.prev && i.timeSec <= upTo)
       .sort((a, b) => a.timeSec - b.timeSec || a.position - b.position);
     if (crossed.length > 0) {
       const at = crossed[0].timeSec;
@@ -107,7 +149,6 @@ export function step(
   }
 
   const next = { prev: cur, furthest: Math.max(state.furthest, cur) };
-  if (clip.endSec !== null && cur >= clip.endSec - 0.05)
-    return { state: next, actions: [{ type: "clipEnded" }] };
+  if (atEnd) return { state: next, actions: [{ type: "clipEnded" }] };
   return { state: next, actions: [] };
 }

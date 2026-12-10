@@ -16,7 +16,14 @@ import {
   verifyLearnerToken,
 } from "@/lib/learner-session";
 import { parseLessonSettings } from "@/lib/lesson/settings";
-import { attemptsLeft, bestScore, canRetry, canSubmit, responseState } from "@/lib/player/attempts";
+import {
+  attemptsLeft,
+  bestScore,
+  canRetry,
+  canSubmit,
+  outcomeOf,
+  responseState,
+} from "@/lib/player/attempts";
 import type { SkipSegment } from "@/lib/player/engine";
 import { answerSchemas, AUTO_GRADED, gradeAnswer, pointsEarned, roundScore } from "@/lib/player/grading";
 import { resolveJump, validJump } from "@/lib/player/jumps";
@@ -115,15 +122,27 @@ export async function createLearner(
 ): Promise<{ learner: Learner; token: string }> {
   const learner = await db.learner.create({ data: { name, email }, select: { id: true, name: true } });
   const token = await signLearnerToken(learner.id);
-  const production = process.env.NODE_ENV === "production" && process.env.E2E_TEST_HOOKS !== "1";
-  (await cookies()).set(LEARNER_COOKIE, token, {
+  (await cookies()).set(LEARNER_COOKIE, token, { ...cookieOptions(), maxAge: LEARNER_COOKIE_MAX_AGE });
+  return { learner, token };
+}
+
+function cookieOptions() {
+  // The plain-http cookie is for local test runs only. It can never apply on Vercel.
+  const testRun = process.env.E2E_TEST_HOOKS === "1" && !process.env.VERCEL;
+  const production = process.env.NODE_ENV === "production" && !testRun;
+  return {
     httpOnly: true,
-    maxAge: LEARNER_COOKIE_MAX_AGE,
     path: "/",
     // Inside the Canvas iframe the cookie is third-party: it needs None, Secure and Partitioned.
-    ...(production ? { sameSite: "none", secure: true, partitioned: true } : { sameSite: "lax" }),
-  });
-  return { learner, token };
+    ...(production
+      ? ({ sameSite: "none", secure: true, partitioned: true } as const)
+      : ({ sameSite: "lax" } as const)),
+  };
+}
+
+/** Signs the learner out of this browser. Their answers and scores stay with the instructor. */
+export async function forgetLearner(): Promise<void> {
+  (await cookies()).set(LEARNER_COOKIE, "", { ...cookieOptions(), maxAge: 0 });
 }
 
 // ---------- Attempts ----------
@@ -352,12 +371,15 @@ export async function submit(
   const rules = interaction.jump ? jumpSchema.parse(interaction.jump) : null;
   return {
     ok: true,
-    response: toResponseView(interaction, saved.row, true),
+    response: {
+      ...toResponseView(interaction, saved.row, true),
+      // A zero-point question has no score to compare, so the retry rule reads this grade.
+      ...(interaction.points === 0 && fraction !== null
+        ? { canRetry: fraction < 1 && canSubmit(type, saved.row.tries, interaction.maxAttempts) }
+        : {}),
+    },
     feedbackHtml: notes.map(renderRichText),
-    outcome:
-      earned === null
-        ? responseState(type, null, interaction.points)
-        : responseState(type, earned, interaction.points),
+    outcome: fraction === null ? responseState(type, null, interaction.points) : outcomeOf(fraction),
     jump: validJump(resolveJump(type, config, rules, answer as never, fraction), lesson.clips.length),
     ...saved.sums,
   };
@@ -443,7 +465,7 @@ export async function pollResults(
   let total = 0;
   for (const row of rows) {
     const vote = answerSchemas.POLL.safeParse(row.answer);
-    if (vote.success && vote.data.choiceId in counts) {
+    if (vote.success && Object.hasOwn(counts, vote.data.choiceId)) {
       counts[vote.data.choiceId]++;
       total++;
     }
@@ -472,7 +494,10 @@ export async function discussion(
       instructor: { select: { name: true } },
     },
   });
-  const posted = rows.some((r) => r.learnerId === learner.id);
+  // A learner whose post was hidden by the instructor has still posted.
+  const posted =
+    rows.some((r) => r.learnerId === learner.id) ||
+    (await db.discussionPost.count({ where: { interactionId, learnerId: learner.id } })) > 0;
   const locked = config.postBeforeSeeingReplies && !posted;
   return {
     locked,

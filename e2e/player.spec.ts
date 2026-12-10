@@ -192,3 +192,22 @@ test("draft lessons are hidden from learners", async ({ page }) => {
   await page.goto("/l/e2e-draft");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
+
+test("dragging to the end of the video does not finish a lesson that blocks skipping", async ({ page }) => {
+  await join(page, "e2e", "Edge Dragger");
+  // Jump straight to the last moment, then play: the player reports its end at once.
+  await page.getByTestId("fake-seek").fill("10");
+  await page.getByTestId("fake-seek-go").click();
+  await page.getByTestId("fake-toggle").click();
+  await expect(page.getByTestId("announcer")).toContainText("Skipping ahead is turned off");
+  await expect(panel(page).getByText("Lesson complete")).toHaveCount(0);
+  expect(await time(page)).toBeLessThan(3);
+});
+
+test("the next person on a shared computer can start as themselves", async ({ page }) => {
+  await join(page, "e2e", "First Person");
+  await panel(page).getByRole("button", { name: "Not First Person? Start as someone else" }).click();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+});

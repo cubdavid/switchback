@@ -17,6 +17,12 @@ export function canSubmit(type: InteractionTypeName, tries: number, maxAttempts:
 
 export type ResponseState = "correct" | "partial" | "incorrect" | "pending" | "done";
 
+/** The result of one graded submission, from the share of the points earned. */
+export function outcomeOf(fraction: number): ResponseState {
+  if (fraction >= 1) return "correct";
+  return fraction > 0 ? "partial" : "incorrect";
+}
+
 /** Status shown to the learner, from the best score so far. */
 export function responseState(
   type: InteractionTypeName,
@@ -25,6 +31,8 @@ export function responseState(
 ): ResponseState {
   if (type === "FREE_RESPONSE") return "pending";
   if (!AUTO_GRADED.includes(type) || bestScore === null) return "done";
+  // With no points at stake a stored score cannot tell right from wrong.
+  if (points === 0) return "done";
   if (bestScore >= points) return "correct";
   return bestScore > 0 ? "partial" : "incorrect";
 }

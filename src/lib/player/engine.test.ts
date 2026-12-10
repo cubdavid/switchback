@@ -4,7 +4,9 @@ import {
   type EngineClip,
   type EngineInteraction,
   initialState,
+  effectiveTime,
   normalizeSkips,
+  remainingAtEnd,
   step,
 } from "./engine";
 
@@ -181,5 +183,50 @@ describe("trim and skip segments", () => {
       { startSec: 50, endSec: 80 },
       { startSec: 90, endSec: 100 },
     ]);
+  });
+});
+
+describe("interactions that playback alone would never reach", () => {
+  const trimmed: EngineClip = { startSec: 10, endSec: 60, skipSegments: [{ startSec: 20, endSec: 30 }] };
+
+  it("moves interaction times into the watchable range", () => {
+    expect(effectiveTime(trimmed, 2)).toBe(10);
+    expect(effectiveTime(trimmed, 25)).toBe(20);
+    expect(effectiveTime(trimmed, 30)).toBe(30);
+    expect(effectiveTime(trimmed, 90)).toBe(60);
+    const toEnd: EngineClip = { startSec: 0, endSec: 50, skipSegments: [{ startSec: 40, endSec: 50 }] };
+    expect(effectiveTime(toEnd, 50)).toBe(40);
+  });
+
+  it("opens an interaction inside a skip segment before skipping", () => {
+    const r = play(initialState(trimmed), 40, trimmed, [q("a", 25)], block);
+    expect(r.actions[0]).toEqual({ type: "open", at: 20, ids: ["a"] });
+  });
+
+  it("opens an interaction on the trimmed end before the clip ends", () => {
+    const s = play(initialState(trimmed, 55, 55), 59.75, trimmed, [q("a", 60)], block).state;
+    const r = step(s, 59.96, trimmed, [q("a", 60)], block);
+    expect(r.actions).toEqual([{ type: "open", at: 60, ids: ["a"] }]);
+    expect(step(r.state, 60, trimmed, [q("a", 60, false)], block).actions).toEqual([{ type: "clipEnded" }]);
+  });
+
+  it("opens an interaction placed after the trimmed end", () => {
+    const s = play(initialState(trimmed, 55, 55), 59.75, trimmed, [q("a", 75)], block).state;
+    expect(step(s, 60, trimmed, [q("a", 75)], block).actions).toEqual([{ type: "open", at: 60, ids: ["a"] }]);
+  });
+
+  it("lists what is still waiting when the video reports its end", () => {
+    const s = { prev: 99.8, furthest: 99.8 };
+    expect(remainingAtEnd(s, clip, [q("late", 100), q("seen", 50), q("done", 100, false)])).toEqual(["late"]);
+  });
+});
+
+describe("slow timers and faster playback", () => {
+  it("treats a long gap as watching when the player says that much time passed", () => {
+    const s = { prev: 10, furthest: 10 };
+    expect(step(s, 14, clip, [], block).actions).toEqual([{ type: "seek", to: 10 }]);
+    const r = step(s, 14, clip, [q("a", 12)], { allowSkipAhead: false, maxStep: 5 });
+    expect(r.actions).toEqual([{ type: "open", at: 12, ids: ["a"] }]);
+    expect(step(s, 14, clip, [], { allowSkipAhead: false, maxStep: 5 }).state.furthest).toBe(14);
   });
 });
