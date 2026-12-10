@@ -8,8 +8,8 @@ test("home page links to the demo lesson", async ({ page }) => {
   await page.getByRole("link", { name: "Open the demo lesson" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "A year of carbon dioxide" })).toBeVisible();
   await expect(page).toHaveTitle("A year of carbon dioxide | Switchback");
-  await expect(page.getByRole("listitem").filter({ hasText: "Multiple Choice" })).toBeVisible();
-  await expect(page.getByRole("list").last().getByRole("listitem")).toHaveCount(8);
+  await expect(page.getByRole("heading", { name: "Start the lesson" })).toBeVisible();
+  await expect(page.getByText("8 interactions · 6 points · retakes allowed")).toBeVisible();
 });
 
 test("unknown lesson shows the not found page", async ({ page }) => {
@@ -40,7 +40,7 @@ test("instructor signs in by magic link, sees the demo lesson and signs out", as
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "Your lessons" })).toBeVisible();
   await expect(page.getByText("A year of carbon dioxide")).toBeVisible();
-  await expect(page.getByText("8 interactions")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "A year of carbon dioxide" })).toContainText("8 interactions");
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/");

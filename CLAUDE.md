@@ -33,9 +33,13 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
 - `src/lib/`: framework-free logic with tests beside each file (`*.test.ts`).
   - `interactions/schema.ts`: Zod schemas for the eight interaction types, jumps, feedback.
   - `lesson/settings.ts`: lesson settings schema. `crypto.ts`: AES-256-GCM for stored secrets.
+  - `player/`: grading, attempt rules, jumps, playback engine, learner-safe views (all unit tested).
+- `src/server/play.ts`: server side of the player (attempts, grading, progress, polls, discussions).
+- `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
 - `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/l/[slug]` (learner lesson).
 - `src/components/ui/`: shadcn/ui components (base-nova style, Base UI primitives).
-- `e2e/`: Playwright tests. They run against the `switchback_test` database.
+- `e2e/`: Playwright tests. They run against the `switchback_test` database with a stand-in video
+  player (`E2E_TEST_HOOKS=1`) and the lessons from `prisma/seed-e2e.ts`.
 
 ## Rules
 

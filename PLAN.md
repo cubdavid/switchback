@@ -5,8 +5,8 @@
 | # | Stage | Status |
 | --- | --- | --- |
 | 0 | Plan and scaffold | Done |
-| 1 | Learner player: YouTube and Vimeo wrapper, pause at timestamps, side panel, eight interaction types, attempts, feedback, jumps, skip and speed settings, save and resume | Next |
-| 2 | Authoring editor: timeline with drag-to-place markers, interaction editors, rich text and LaTeX, trim, skip segments, clip stitching, preview, folders, copy and share. Also caption upload (.vtt, .srt) and transcript storage (moved up from Stage 9) | |
+| 1 | Learner player: YouTube and Vimeo wrapper, pause at timestamps, side panel, eight interaction types, attempts, feedback, jumps, skip and speed settings, save and resume | Done |
+| 2 | Authoring editor: timeline with drag-to-place markers, interaction editors, rich text and LaTeX, trim, skip segments, clip stitching, preview, folders, copy and share. Also caption upload (.vtt, .srt) and transcript storage (moved up from Stage 9) | Next |
 | 3 | Gradebook and analytics: grid, grading queue, comments, per-question stats, CSV exports including Canvas-import format | |
 | 4 | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score | |
 | 5 | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token | |
@@ -20,21 +20,6 @@
 
 Later list: Live mode, learner-created lessons with peer feedback, playlists with certificates,
 video file uploads, Kaltura or Panopto sources.
-
-## Stage 1 tasks (next)
-
-1. Pure logic with tests in `src/lib/`: grading for each type (partial credit for Check All and
-   Fill in the Blank), attempt rules (1 to 10 or unlimited), jump resolution (per choice, on
-   correct, on incorrect), playback timeline (trim, skip segments, clip order), skip-ahead guard.
-2. Player wrapper with one interface over the YouTube IFrame Player API and the Vimeo Player SDK.
-3. Learner identity for share links: name and email form, signed cookie (partitioned for iframes)
-   plus a signed token fallback.
-4. Server actions: start or resume attempt, submit answer (graded on the server), save position,
-   complete attempt, retake.
-5. Side panel UI for all eight types. Below the player on phones. Focus moves to the panel and a
-   live region announces the pause.
-6. Polls and discussions refresh by short polling.
-7. E2E tests with a fake player (YouTube is unreachable in CI) plus manual checks on real video.
 
 ## Decisions
 
@@ -57,6 +42,11 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-10 | Lessons and interactions are archived (`archivedAt`), not deleted, once learners have worked on them | A delete would cascade and erase graded answers |
 | 2026-12-10 | `Attempt` and `TrailAttempt` carry an optional `resourceLinkId` | The same learner may meet the same lesson in two Canvas assignments or courses. Grade passback needs to know which |
 | 2026-12-10 | Google sign-in links to an existing account by email, only when Google reports the email verified | The allowlist gates every sign-in |
+
+| 2026-12-10 | Interaction panel sits left of the video on desktop | Owner request |
+| 2026-12-10 | Best score across tries is kept. A seek never fires an interaction. A new browser with a known email creates a new learner | See `PROGRESS.md`, "Rules worth knowing" |
+| 2026-12-10 | Share-link learners are identified by a signed token (HS256, `AUTH_SECRET`), no extra column | Simple, and deletable with the learner row |
+| 2026-12-10 | Added `jose`, `sanitize-html`, `katex`, `@vimeo/player`, `server-only` | Tokens, safe rich text, math, Vimeo |
 
 ## Known platform limits to design around
 

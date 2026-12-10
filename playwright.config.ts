@@ -29,7 +29,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     // Applies migrations to the test database, reseeds the demo lesson, then serves the production build.
-    command: `npx prisma migrate deploy && npx tsx prisma/seed.ts && npx next start -p ${PORT}`,
+    command: `npx prisma migrate deploy && npx tsx prisma/seed.ts && npx tsx prisma/seed-e2e.ts && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

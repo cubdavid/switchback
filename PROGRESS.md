@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10, end of Stage 0.
+Last updated: 2026-12-10, end of Stage 1.
 
 ## Done
 
@@ -20,9 +20,41 @@ Deploy prep (after Stage 0): `DEPLOY.md` guide, `vercel-build` script, Row Level
 tables. The owner approved a preview deploy on 2026-12-10. Vercel and Supabase account steps are
 the owner's to do. Sign-in on the deployed site needs SMTP or Google credentials.
 
+Stage 1, learner player:
+- Lesson page at `/l/[slug]` is the working player. Panel on the left, video on the right (owner
+  request). On phones the panel sits below the video.
+- One wrapper over the YouTube IFrame Player API and the Vimeo Player SDK
+  (`src/components/player/video.ts`), plus a stand-in player used only by automated tests.
+- Pure, tested logic in `src/lib/player/`: grading (partial credit), attempt rules, jump rules and
+  the playback engine (pause at timestamps, trim, skip segments, best-effort skip blocking).
+- All eight interaction types in `src/components/player/interaction-card.tsx`. Answers are graded
+  on the server (`src/server/play.ts`). The browser never receives correct answers, accepted
+  blanks, choice feedback, jump targets or rubrics.
+- Share-link learners enter a name and email. A signed token (cookie plus sessionStorage fallback
+  for iframes) identifies them. Progress saves every 10 seconds and resumes after a reload.
+- Retakes create a new attempt with a score of zero. Earlier attempts stay.
+- Polls and discussions refresh every 5 seconds.
+- LaTeX renders on the server with KaTeX (MathML included for screen readers). Rich text is
+  sanitized on output.
+- Accessibility: focus moves to the question when the video pauses, a live region announces
+  pauses, jumps and blocked skips, and every control has a label.
+- 80 unit tests and 10 end-to-end tests.
+
+Rules worth knowing (all covered by tests):
+- The best score across tries is kept.
+- Attempt limits apply to Multiple Choice, Check All and Fill in the Blank. Other types take one
+  submission.
+- Interactions fire when playback crosses their timestamp. A seek does not fire them.
+- A jump on the chosen answer beats the "on correct" or "on incorrect" jump. Partial credit counts
+  as incorrect for jumps.
+- A lesson completes when the last clip ends. Unanswered questions score zero.
+- The same email typed in a new browser creates a new learner record. This blocks one student from
+  opening another student's answers by typing their email. The gradebook (Stage 3) groups by email.
+
 ## Next
 
-Stage 1, learner player. Task list is in `PLAN.md` under "Stage 1 tasks".
+Stage 2, authoring editor (timeline, interaction editors, rich text and LaTeX, trim, skip
+segments, clip stitching, preview, folders, copy and share, caption upload).
 
 ## How to run
 
@@ -45,13 +77,15 @@ Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm r
 
 ## Known issues and open items
 
-- The demo video ID (`x1SgmFa0r04`, NASA Goddard, "A Year in the Life of Earth's CO2") was not
-  verified from the cloud session because YouTube is unreachable there. If the video does not
-  play, change `DEMO_VIDEO` in `prisma/seed.ts` and re-run `npm run db:seed`.
+- The demo video plays (owner confirmed on the Vercel preview, 2026-12-10).
+- The real YouTube and Vimeo players are unreachable from the cloud session and from CI. Automated
+  tests use the stand-in player. Real-player behavior (pause timing, seek-back, speed lock, Vimeo)
+  needs a manual check after each deploy.
+- Desktop puts the panel left of the video, while the page order for keyboards and screen readers
+  is video first, panel second. Review in the Stage 9 audit.
 - Interaction timestamps in the seed are evenly spaced placeholders, not matched to the narration.
 - Production email for magic links is not set up. Needs an SMTP provider with a free tier before
   Stage 11. Google sign-in needs OAuth credentials from the owner.
-- The lesson page is a preview (plain embed plus a list of interactions). The player is Stage 1.
 - `npm audit` reports advisories in dev dependencies. Review in Stage 11.
 
 Deferred from the Stage 0 review:
@@ -60,10 +94,8 @@ Deferred from the Stage 0 review:
   production use (Stage 11 at the latest, sooner if sign-in emails go to a USU inbox).
 - The sign-in form tells a visitor whether an email is on the instructor list and has no rate
   limit. Add throttling in Stage 11.
-- Scores are `Float`. Round in one place (the grading module, Stage 1) to two decimals.
 - "Exactly one of" rules (`DiscussionPost` author, `LtiResourceLink` target) and attempt number
   uniqueness are enforced in code, not by database constraints.
-- Share-link learners need a resume token column on `Learner` (Stage 1, additive).
 - Trail quiz and reflection legs need a queryable answers table (Stage 4).
 - An interaction's clip must belong to the same lesson. Check in the editor (Stage 2), along with
   jump targets pointing at real clips.

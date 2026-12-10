@@ -149,3 +149,35 @@
 .skip-link:focus {
   top: 0.5rem;
 }
+
+/* Rich text from the lesson editor (prompts, choices, feedback) */
+.rich > * + * {
+  margin-top: 0.6em;
+}
+.rich a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rich ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.rich ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.rich img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.375rem;
+}
+.rich code {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.9em;
+}
+.rich .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2em 0;
+}
