@@ -495,6 +495,24 @@ async function reposition(tx: Prisma.TransactionClient, lesson: LessonRow, order
   for (const [index, id] of orderedClipIds.entries()) {
     await tx.clip.update({ where: { id }, data: { position: index } });
   }
+  // Learners part-way through keep their place. One who was inside a removed part starts the
+  // part that took its place.
+  const last = Math.max(0, orderedClipIds.length - 1);
+  const open = await tx.attempt.findMany({
+    where: { lessonId: lesson.id, status: "IN_PROGRESS" },
+    select: { id: true, clipPosition: true },
+  });
+  for (const attempt of open) {
+    const next = map.get(attempt.clipPosition);
+    if (next === attempt.clipPosition) continue;
+    await tx.attempt.update({
+      where: { id: attempt.id },
+      data:
+        next === undefined
+          ? { clipPosition: Math.min(attempt.clipPosition, last), positionSec: 0 }
+          : { clipPosition: next },
+    });
+  }
   const interactions = await tx.interaction.findMany({
     where: { lessonId: lesson.id },
     select: { id: true, config: true, jump: true },
@@ -540,7 +558,9 @@ export async function removeClip(
   const lesson = await ownLesson(instructor, lessonId);
   if (!lesson || !lesson.clips.some((c) => c.id === clipId)) return fail(GONE);
   if (lesson.clips.length === 1) return fail("A lesson needs at least one video.");
-  const answered = await db.response.count({ where: { interaction: { clipId }, attempt: REAL_LEARNER } });
+  const answered =
+    (await db.response.count({ where: { interaction: { clipId }, attempt: REAL_LEARNER } })) +
+    (await db.discussionPost.count({ where: { interaction: { clipId }, learner: { isPreview: false } } }));
   if (answered > 0) {
     return fail("Learners have answered questions in this part, so it cannot be removed.");
   }
@@ -636,7 +656,10 @@ export async function removeInteraction(
   const lesson = await ownLesson(instructor, lessonId);
   const interaction = lesson?.interactions.find((i) => i.id === interactionId);
   if (!lesson || !interaction) return fail(GONE);
-  if (interaction._count.responses > 0) {
+  const posts = await db.discussionPost.count({
+    where: { interactionId: interaction.id, learner: { isPreview: false } },
+  });
+  if (interaction._count.responses > 0 || posts > 0) {
     await db.interaction.update({ where: { id: interaction.id }, data: { archivedAt: new Date() } });
   } else {
     await db.interaction.delete({ where: { id: interaction.id } });

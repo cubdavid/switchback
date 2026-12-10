@@ -52,7 +52,7 @@ const lessonInclude = {
 } satisfies Prisma.LessonInclude;
 
 type PlayableLesson = Prisma.LessonGetPayload<{ include: typeof lessonInclude }>;
-type Learner = { id: string; name: string };
+type Learner = { id: string; name: string; isPreview?: boolean };
 
 /** A published lesson, or a draft when the signed-in instructor owns it. */
 export async function getPlayableLesson(slug: string): Promise<PlayableLesson | null> {
@@ -112,7 +112,7 @@ export async function resolveLearner(token?: string | null): Promise<Learner | n
   const jar = await cookies();
   const id = (await verifyLearnerToken(jar.get(LEARNER_COOKIE)?.value)) ?? (await verifyLearnerToken(token));
   if (!id) return null;
-  return db.learner.findUnique({ where: { id }, select: { id: true, name: true } });
+  return db.learner.findUnique({ where: { id }, select: { id: true, name: true, isPreview: true } });
 }
 
 /** Creates a share-link learner and signs them in. Returns the token for the fallback path. */
@@ -120,7 +120,10 @@ export async function createLearner(
   name: string,
   email: string,
 ): Promise<{ learner: Learner; token: string }> {
-  const learner = await db.learner.create({ data: { name, email }, select: { id: true, name: true } });
+  const learner = await db.learner.create({
+    data: { name, email },
+    select: { id: true, name: true, isPreview: true },
+  });
   const token = await signLearnerToken(learner.id);
   (await cookies()).set(LEARNER_COOKIE, token, { ...cookieOptions(), maxAge: LEARNER_COOKIE_MAX_AGE });
   return { learner, token };
@@ -466,7 +469,11 @@ export async function pollResults(
   const config = parseInteractionConfig("POLL", interaction.config);
   // Results show only after the learner has voted, and only when the instructor allows it.
   if (!config.showResults || !(await hasResponded(lesson, learner, interactionId))) return null;
-  const rows = await db.response.findMany({ where: { interactionId }, select: { answer: true } });
+  // A preview vote by the instructor counts only in the instructor's own preview.
+  const rows = await db.response.findMany({
+    where: { interactionId, ...(learner.isPreview ? {} : { attempt: { learner: { isPreview: false } } }) },
+    select: { answer: true },
+  });
   const counts: Record<string, number> = Object.fromEntries(config.choices.map((c) => [c.id, 0]));
   let total = 0;
   for (const row of rows) {
@@ -488,7 +495,12 @@ export async function discussion(
   if (!interaction) return null;
   const config = parseInteractionConfig("DISCUSSION", interaction.config);
   const rows = await db.discussionPost.findMany({
-    where: { interactionId, hidden: false },
+    where: {
+      interactionId,
+      hidden: false,
+      // Preview posts by the instructor show only in the instructor's own preview.
+      ...(learner.isPreview ? {} : { OR: [{ learnerId: null }, { learner: { isPreview: false } }] }),
+    },
     orderBy: { createdAt: "asc" },
     select: {
       id: true,

@@ -53,7 +53,9 @@ test("an instructor builds, publishes and previews a lesson", async ({ page }) =
   await page.getByRole("textbox", { name: "Choice 1", exact: true }).fill("To a shared outlet");
   await page.getByRole("textbox", { name: "Choice 2", exact: true }).fill("To the nearest road");
   await page.getByRole("radio", { name: "Correct answer: choice 1" }).check();
-  await page.getByLabel("Feedback when a learner picks choice 2").fill("Roads do not set the boundary.");
+  await page
+    .getByLabel("Feedback when a learner picks choice 2")
+    .pressSequentially("Roads do not set the boundary.");
   await page.getByRole("button", { name: "Add to lesson" }).click();
   await expect(notice(page)).toContainText("Interaction added.");
   await expect(page.getByRole("heading", { name: "Edit Multiple Choice" })).toBeVisible();
@@ -187,7 +189,11 @@ test("folders, copies, the colleague copy link and removal", async ({ page }) =>
   await page.getByLabel("Folder name").fill(folder);
   await page.getByRole("button", { name: "Create folder" }).click();
   await expect(page.getByRole("heading", { name: folder })).toBeVisible();
-  await page.getByLabel(`Move ${title}`).first().selectOption({ label: folder });
+  await page.getByLabel(`Folder for ${title}`).first().selectOption({ label: folder });
+  await page
+    .getByRole("button", { name: `Move ${title}`, exact: true })
+    .first()
+    .click();
   const section = page.getByRole("region", { name: folder });
   await expect(section.getByRole("link", { name: title, exact: true })).toBeVisible();
 

@@ -49,31 +49,35 @@ export const jumpSchema = z.object({
 });
 export type JumpRules = z.infer<typeof jumpSchema>;
 
+/** Size caps keep one interaction small. Rich text is HTML, so the caps are generous. */
+const RICH_MAX = 20_000;
+const MAX_CHOICES = 10;
+
 export const feedbackSchema = z.object({
-  general: z.string().optional(),
-  correct: z.string().optional(),
-  incorrect: z.string().optional(),
+  general: z.string().max(RICH_MAX).optional(),
+  correct: z.string().max(RICH_MAX).optional(),
+  incorrect: z.string().max(RICH_MAX).optional(),
 });
 export type Feedback = z.infer<typeof feedbackSchema>;
 
 const gradedChoice = z.object({
-  id: z.string().min(1),
-  html: z.string().min(1),
+  id: z.string().min(1).max(50),
+  html: z.string().min(1).max(RICH_MAX),
   correct: z.boolean(),
-  feedback: z.string().optional(),
+  feedback: z.string().max(RICH_MAX).optional(),
   jumpTo: jumpTargetSchema.optional(),
 });
 
 const uniqueIds = (items: { id: string }[]) => new Set(items.map((i) => i.id)).size === items.length;
 
 const multipleChoice = z
-  .object({ choices: z.array(gradedChoice).min(2), shuffle: z.boolean().default(false) })
+  .object({ choices: z.array(gradedChoice).min(2).max(MAX_CHOICES), shuffle: z.boolean().default(false) })
   .refine((c) => uniqueIds(c.choices), "Choice IDs must be unique")
   .refine((c) => c.choices.filter((x) => x.correct).length === 1, "Mark exactly one correct choice");
 
 const checkAll = z
   .object({
-    choices: z.array(gradedChoice).min(2),
+    choices: z.array(gradedChoice).min(2).max(MAX_CHOICES),
     shuffle: z.boolean().default(false),
     partialCredit: z.boolean().default(true),
   })
@@ -88,16 +92,20 @@ export function blankPlaceholders(text: string): string[] {
 const fillBlank = z
   .object({
     /** Text with {{blankId}} placeholders */
-    text: z.string().min(1),
+    text: z.string().min(1).max(RICH_MAX),
     blanks: z
       .array(
         z.object({
-          id: z.string().regex(/^[A-Za-z0-9_-]+$/, "Blank IDs use letters, numbers, - and _"),
-          accepted: z.array(z.string().trim().min(1)).min(1),
+          id: z
+            .string()
+            .max(50)
+            .regex(/^[A-Za-z0-9_-]+$/, "Blank IDs use letters, numbers, - and _"),
+          accepted: z.array(z.string().trim().min(1).max(200)).min(1).max(20),
           caseSensitive: z.boolean().default(false),
         }),
       )
-      .min(1),
+      .min(1)
+      .max(20),
     partialCredit: z.boolean().default(true),
   })
   .refine((c) => uniqueIds(c.blanks), "Blank IDs must be unique")
@@ -111,15 +119,20 @@ const fillBlank = z
     );
   }, "Each blank needs exactly one {{id}} placeholder and each placeholder needs a blank");
 
-const freeResponse = z.object({ rubric: z.string().optional() });
+const freeResponse = z.object({ rubric: z.string().max(RICH_MAX).optional() });
 
 const poll = z
   .object({
     choices: z
       .array(
-        z.object({ id: z.string().min(1), html: z.string().min(1), jumpTo: jumpTargetSchema.optional() }),
+        z.object({
+          id: z.string().min(1).max(50),
+          html: z.string().min(1).max(RICH_MAX),
+          jumpTo: jumpTargetSchema.optional(),
+        }),
       )
-      .min(2),
+      .min(2)
+      .max(MAX_CHOICES),
     showResults: z.boolean().default(true),
   })
   .refine((c) => uniqueIds(c.choices), "Choice IDs must be unique");
@@ -127,7 +140,7 @@ const poll = z
 const discussion = z.object({ postBeforeSeeingReplies: z.boolean().default(false) });
 
 const reflectivePause = z
-  .object({ imageUrl: z.url({ protocol: /^https$/ }).optional(), imageAlt: z.string().optional() })
+  .object({ imageUrl: z.url({ protocol: /^https$/ }).optional(), imageAlt: z.string().max(500).optional() })
   .refine((c) => !c.imageUrl || c.imageAlt !== undefined, "Images need alt text (empty for decorative)");
 
 /** Public https pages only: no credentials in the URL, no localhost, no bare IP addresses. */
@@ -153,7 +166,7 @@ export function isPublicHttpsUrl(value: string): boolean {
 
 const webEmbed = z.object({
   url: z.url({ protocol: /^https$/ }).refine(isPublicHttpsUrl, "Use a public https address"),
-  title: z.string().min(1),
+  title: z.string().min(1).max(200),
 });
 
 export const configSchemas = {

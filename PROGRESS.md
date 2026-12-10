@@ -5,6 +5,7 @@ Last updated: 2026-12-10, end of Stage 2.
 ## Done
 
 Stage 0, plan and scaffold:
+
 - Next.js 16 (App Router, Cache Components), TypeScript, Tailwind 4, shadcn/ui.
 - Prisma 6 schema and first migration for instructors, content, learner work, Trails, Canvas and LTI.
 - Auth.js v5: magic link (prints to the server console in dev), optional Google, instructor allowlist.
@@ -21,6 +22,7 @@ tables. The owner approved a preview deploy on 2026-12-10. Vercel and Supabase a
 the owner's to do. Sign-in on the deployed site needs SMTP or Google credentials.
 
 Stage 1, learner player:
+
 - Lesson page at `/l/[slug]` is the working player. Panel on the left, video on the right (owner
   request). On phones the panel sits below the video.
 - One wrapper over the YouTube IFrame Player API and the Vimeo Player SDK
@@ -41,6 +43,7 @@ Stage 1, learner player:
 - 88 unit tests and 12 end-to-end tests.
 
 Rules worth knowing (all covered by tests):
+
 - The best score across tries is kept.
 - Attempt limits apply to Multiple Choice, Check All and Fill in the Blank. Other types take one
   submission.
@@ -56,6 +59,7 @@ Rules worth knowing (all covered by tests):
   opening another student's answers by typing their email. The gradebook (Stage 3) groups by email.
 
 Stage 2, authoring editor:
+
 - Dashboard (`/dashboard`): create a lesson from a YouTube or Vimeo address, folders (create,
   rename, delete, move a lesson), copy a lesson, remove a lesson, preview as a learner.
 - Editor (`/dashboard/lessons/[id]`) with three sections: Build, Settings, Share.
@@ -81,7 +85,23 @@ Stage 2, authoring editor:
   transcript panel comes in Stage 9. AI drafts in Stage 8 read the same cues.
 - Colleague copy link (`/copy/[token]`): a signed-in instructor adds their own draft copy. No
   learner data travels with a copy.
-- 120 unit tests and 16 end-to-end tests.
+- 122 unit tests and 16 end-to-end tests.
+- Fresh-eyes review done. No critical or high findings. Fixed: feedback fields lost spaces and
+  symbols, preview votes and posts showed to real learners, stale jump targets after moving a
+  part, learners mid-lesson lost their place when parts moved, the folder picker moved a lesson on
+  every arrow key, missing size caps on interaction content, discussion posts lost on removal.
+
+Deferred from the Stage 2 review (low severity):
+
+- Unsaved-change warning covers the interaction form only, not Settings or Trim and skip.
+- `duplicateLesson` and the jump remap write JSON copied from validated rows without a second
+  Zod pass.
+- The editor re-renders four times a second while polling video time. Move the time state into
+  the timeline when the editor feels slow.
+- Timeline markers lack Home and End keys. Each arrow press saves to the server.
+- `TimeField` keeps the last valid time when the typed text is not a time, with no announcement.
+- A double click on Preview may create two preview learners. Preview replaces a learner cookie
+  in the same browser.
 
 ## Next
 
@@ -121,6 +141,7 @@ Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm r
 - `npm audit` reports advisories in dev dependencies. Review in Stage 11.
 
 Deferred from the Stage 0 review:
+
 - Magic links are consumed by one GET. University mail scanners (for example Microsoft Safe Links)
   open links ahead of the reader and burn the token. Add a confirm page with a button before
   production use (Stage 11 at the latest, sooner if sign-in emails go to a USU inbox).
@@ -139,6 +160,7 @@ Continue, prompts not tied to their answer controls, math rendered inside attrib
 errors, zero-point outcomes, a "Not you?" link for shared computers.
 
 Deferred from the Stage 1 review:
+
 - The server trusts the browser for watch progress. A learner who calls the server directly is
   able to answer and complete without watching. Skip blocking is best-effort by design. Do not
   treat completion as proof of watching.

@@ -32,8 +32,10 @@ export function DashboardView({ data }: { data: DashboardData }) {
     setError(null);
     startTransition(async () => {
       const result = await work().catch(() => ({ ok: false, error: "Something went wrong. Try again." }));
+      // An action that redirects resolves with nothing.
+      if (!result) return;
       if (!result.ok) setError(result.error ?? "Something went wrong. Try again.");
-      else if (done) setNotice(done);
+      else if (done) setNotice((old) => (old === done ? `${done} ` : done));
     });
   };
 
@@ -292,25 +294,7 @@ function LessonList({
             >
               Copy
             </Button>
-            <label className="sr-only" htmlFor={`move-${lesson.id}`}>
-              Move {lesson.title} to folder
-            </label>
-            <select
-              id={`move-${lesson.id}`}
-              className={selectClass}
-              value={lesson.folderId ?? ""}
-              disabled={pending}
-              onChange={(event) =>
-                run(() => moveLesson(lesson.id, event.target.value || null), `Moved ${lesson.title}.`)
-              }
-            >
-              <option value="">Not in a folder</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
+            <MoveLesson lesson={lesson} folders={folders} pending={pending} run={run} />
             <Button
               type="button"
               variant="ghost"
@@ -331,5 +315,52 @@ function LessonList({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A folder picker with its own Move button, so arrowing through the list changes nothing. */
+function MoveLesson({
+  lesson,
+  folders,
+  pending,
+  run,
+}: {
+  lesson: DashboardLesson;
+  folders: { id: string; name: string }[];
+  pending: boolean;
+  run: Run;
+}) {
+  const [target, setTarget] = useState(lesson.folderId ?? "");
+  if (folders.length === 0) return null;
+  return (
+    <>
+      <label className="sr-only" htmlFor={`move-${lesson.id}`}>
+        Folder for {lesson.title}
+      </label>
+      <select
+        id={`move-${lesson.id}`}
+        className={selectClass}
+        value={target}
+        disabled={pending}
+        onChange={(event) => setTarget(event.target.value)}
+      >
+        <option value="">Not in a folder</option>
+        {folders.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.name}
+          </option>
+        ))}
+      </select>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={pending || target === (lesson.folderId ?? "")}
+        aria-label={`Move ${lesson.title}`}
+        onClick={() => run(() => moveLesson(lesson.id, target || null), `Moved ${lesson.title}.`)}
+      >
+        Move
+      </Button>
+    </>
   );
 }

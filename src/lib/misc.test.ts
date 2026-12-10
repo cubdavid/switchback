@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { htmlToPlain, plainToHtml } from "./html-text";
 import { isAllowedInstructor } from "./instructors";
 import { parseLessonSettings } from "./lesson/settings";
 import { formatPreciseTimestamp, formatTimestamp, parseTimestamp } from "./time";
@@ -53,5 +54,16 @@ describe("formatPreciseTimestamp", () => {
     expect(formatPreciseTimestamp(90)).toBe("1:30");
     expect(formatPreciseTimestamp(90.5)).toBe("1:30.5");
     expect(formatPreciseTimestamp(59.96)).toBe("1:00");
+  });
+});
+
+describe("plain text and HTML", () => {
+  it("round-trips symbols, spaces and line breaks", () => {
+    const text = 'if x<y & y>z then stop\nTom & Jerry say "hi"';
+    expect(htmlToPlain(plainToHtml(text))).toBe(text);
+    expect(plainToHtml("a<b")).toBe("a&lt;b");
+  });
+  it("reads richer stored HTML as text", () => {
+    expect(htmlToPlain("<p>One</p><p>Two &amp; three</p>")).toBe("One\nTwo & three");
   });
 });

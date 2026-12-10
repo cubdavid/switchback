@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { type InteractionDraft, nextChoiceId, SCORED } from "@/lib/editor/defaults";
 import { fillBlankFromBrackets, fillBlankToBrackets } from "@/lib/editor/fill-blank";
 import type { EditorClip } from "@/lib/editor/types";
-import { htmlToText } from "@/lib/html-text";
+import { htmlToPlain, plainToHtml } from "@/lib/html-text";
 import { INTERACTION_LABELS, type JumpTarget } from "@/lib/interactions/schema";
 import { AUTO_GRADED } from "@/lib/player/grading";
 import { RichTextEditor } from "./rich-text-editor";
@@ -47,7 +47,8 @@ export function InteractionForm(props: Props) {
     onCancel,
     headingRef,
   } = props;
-  const [draft, setDraft] = useState<InteractionDraft>(initial);
+  // Feedback and grading notes are edited as plain text and stored as HTML.
+  const [draft, setDraft] = useState<InteractionDraft>(() => convertPlain(initial, htmlToPlain));
   const config = draft.config as {
     choices?: Choice[];
     shuffle?: boolean;
@@ -94,9 +95,9 @@ export function InteractionForm(props: Props) {
         caseSensitive,
         partialCredit: config.partialCredit ?? true,
       });
-      return onSave({ ...draft, config: built });
+      return onSave(convertPlain({ ...draft, config: built }, plainToHtml));
     }
-    onSave(draft);
+    onSave(convertPlain(draft, plainToHtml));
   }
 
   return (
@@ -196,7 +197,7 @@ export function InteractionForm(props: Props) {
                     <Label htmlFor={`${id}-fb-${choice.id}`}>Feedback when a learner picks choice {n}</Label>
                     <Input
                       id={`${id}-fb-${choice.id}`}
-                      value={htmlToText(choice.feedback ?? "")}
+                      value={choice.feedback ?? ""}
                       onChange={(event) => setChoice(index, { feedback: event.target.value })}
                     />
                   </div>
@@ -295,7 +296,7 @@ export function InteractionForm(props: Props) {
             id={`${id}-rubric`}
             rows={3}
             className={fieldClass}
-            value={htmlToText(config.rubric ?? "")}
+            value={config.rubric ?? ""}
             onChange={(event) => setConfig({ rubric: event.target.value })}
           />
         </div>
@@ -508,16 +509,32 @@ function TextArea({
         id={id}
         rows={2}
         className={fieldClass}
-        value={htmlToText(value ?? "") === "" && !value ? "" : plain(value ?? "")}
+        value={value ?? ""}
         onChange={(event) => onChange(event.target.value)}
       />
     </div>
   );
 }
 
-/** Feedback is edited as plain text. Stored feedback written as HTML shows as its text. */
-function plain(value: string): string {
-  return /<[a-z][^>]*>/i.test(value) ? htmlToText(value) : value;
+/** Runs a text converter over every plain-text field of a draft (feedback, choice feedback, rubric). */
+function convertPlain(draft: InteractionDraft, convert: (text: string) => string): InteractionDraft {
+  const each = (value: unknown) => (typeof value === "string" && value ? convert(value) : undefined);
+  const config = { ...draft.config } as Record<string, unknown>;
+  if (Array.isArray(config.choices)) {
+    config.choices = (config.choices as Choice[]).map((c) =>
+      "feedback" in c ? { ...c, feedback: each(c.feedback) } : c,
+    );
+  }
+  if ("rubric" in config) config.rubric = each(config.rubric);
+  return {
+    ...draft,
+    config,
+    feedback: {
+      general: each(draft.feedback.general),
+      correct: each(draft.feedback.correct),
+      incorrect: each(draft.feedback.incorrect),
+    },
+  };
 }
 
 function JumpField({

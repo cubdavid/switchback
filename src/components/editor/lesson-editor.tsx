@@ -69,6 +69,7 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
   const videoRef = useRef<VideoController | null>(null);
   const timeRef = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
 
   const clip = lesson.clips.find((c) => c.id === clipId) ?? lesson.clips[0];
   const clipIndex = clip ? lesson.clips.indexOf(clip) : 0;
@@ -369,9 +370,11 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
                   size="sm"
                   variant="outline"
                   disabled={pending || clipIndex === 0}
-                  onClick={() =>
-                    run(() => moveClip(lesson.id, clip.id, -1), `${partName(clipIndex)} moved earlier.`)
-                  }
+                  onClick={() => {
+                    if (!canLeave()) return;
+                    open(null);
+                    run(() => moveClip(lesson.id, clip.id, -1), `${partName(clipIndex)} moved earlier.`);
+                  }}
                 >
                   Move this part earlier
                 </Button>
@@ -380,9 +383,11 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
                   size="sm"
                   variant="outline"
                   disabled={pending || clipIndex === lesson.clips.length - 1}
-                  onClick={() =>
-                    run(() => moveClip(lesson.id, clip.id, 1), `${partName(clipIndex)} moved later.`)
-                  }
+                  onClick={() => {
+                    if (!canLeave()) return;
+                    open(null);
+                    run(() => moveClip(lesson.id, clip.id, 1), `${partName(clipIndex)} moved later.`);
+                  }}
                 >
                   Move this part later
                 </Button>
@@ -462,7 +467,7 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
                     ))}
                   </select>
                 </div>
-                <Button type="button" onClick={add}>
+                <Button type="button" ref={addRef} onClick={add}>
                   Add at {formatTimestamp(currentTime)}
                 </Button>
               </div>
@@ -517,7 +522,9 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
                       dirtyRef.current = true;
                     }}
                     onCancel={() => {
-                      if (canLeave()) open(null);
+                      if (!canLeave()) return;
+                      open(null);
+                      addRef.current?.focus();
                     }}
                     onSave={(draft) => {
                       setError(null);
@@ -542,7 +549,10 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
                             run(
                               () => removeInteraction(lesson.id, id),
                               "Interaction removed.",
-                              () => open(null),
+                              () => {
+                                open(null);
+                                addRef.current?.focus();
+                              },
                               setFormError,
                             );
                           }
