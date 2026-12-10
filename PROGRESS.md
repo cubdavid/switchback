@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10, end of Stage 3.
+Last updated: 2026-12-10, end of Stage 4.
 
 ## Done
 
@@ -148,10 +148,63 @@ Gradebook rules worth knowing:
   or SIS Login ID, so the match depends on how the school sets login IDs. Stage 5 adds matching
   against a Canvas gradebook export.
 
+Stage 4, Trails:
+
+- A Trail is a sequence of sections with one combined score. Section types: text page, video
+  lesson, quiz, discussion, reflection. In the database a section is a `TrailLeg`.
+- Dashboard: "Your Trails" with create, edit, grades, preview and remove.
+- Trail editor at `/dashboard/trails/[id]`: add, reorder and remove sections, write text pages
+  (rich text with math), pick a video lesson, open the question editor for quiz, discussion and
+  reflection sections, mark a section as practice, publish, share link.
+- One Trail setting, "Complete sections in order": each section opens after the one before.
+- Quiz, discussion and reflection sections keep their questions in a lesson with no video
+  (`Lesson.kind = QUESTIONS`, `Interaction.clipId` null). Answers, attempts, grading, retakes
+  and the gradebook work the same as inside a video lesson. Their editor is
+  `src/components/editor/question-set-editor.tsx` (no timestamps, no jumps, reorder buttons).
+- Learner page at `/t/[slug]`: join once, section list with status, the combined score, and
+  the current section. Quiz questions show one at a time with Back, Next and a review step.
+- Trail grades at `/dashboard/trails/[id]/grades`: one row per learner, one column per section,
+  the combined score, a per-learner CSV and a Canvas import file. Each column links to that
+  section's own gradebook for answers, manual grades and comments.
+- Logic lives in `src/lib/trail/` (tested), `src/server/trails.ts` (instructor side) and
+  `src/server/trail-play.ts` (learner side).
+- Migration `trail_sections`: adds `Lesson.kind`, makes `Interaction.clipId` optional. No new
+  tables.
+- 154 unit tests and 23 end-to-end tests.
+
+Trail rules worth knowing:
+
+- The Trail score is a sum of points: earned points across the sections that count, out of the
+  points possible in those sections. Text pages and discussions carry no points.
+- A section is done when the learner marks a text page as read, or finishes an attempt at the
+  section's lesson or questions. Each section uses the newest finished attempt.
+- A practice section must still be finished. Its points stay out of the score.
+- A section whose lesson was removed or returned to draft shows as "Not available". It carries
+  no points and never blocks the sections after it.
+- Publishing a Trail needs at least one section, text on every text page, a published lesson
+  on every video section and at least one question in every question section.
+- Trail grades list the learners who joined the Trail. A person who took a section's video
+  lesson by its own link and never joined the Trail is left out. One who did join gets credit
+  for that lesson work (matched by email).
+- Removing a section or a Trail archives its questions when real learners answered them and
+  deletes them otherwise. Video lessons always stay on the dashboard.
+- The Canvas file leaves the score empty until the learner finishes every section and nothing
+  waits for grading.
+- Locking hides a locked section's content and questions. A video lesson that is also shared
+  by its own link stays reachable by that link.
+
+Open items from Stage 4:
+
+- The Trail page reads the learner from the cookie only. A browser that blocks the cookie
+  inside the Canvas iframe sees the join form again. Test in a real Canvas page in Stage 5.
+- `TrailAttempt.score`, `maxScore` and `completedAt` are not written. Scores are computed live.
+  Stage 7 (grade passback) decides what to store.
+- Trails have no folders, no copy and no colleague copy link yet.
+
 ## Next
 
-Stage 4, Trails (text pages, video lessons, quizzes, discussions, reflections, chapter
-navigation, optional locking, one combined score).
+Stage 5, Canvas without admin help (share links, iframe embed code, embed testing in a Canvas
+page, Canvas CSV grade import, "Send to Canvas" with a personal access token).
 
 ## How to run
 
@@ -194,7 +247,7 @@ Deferred from the Stage 0 review:
   limit. Add throttling in Stage 11.
 - "Exactly one of" rules (`DiscussionPost` author, `LtiResourceLink` target) and attempt number
   uniqueness are enforced in code, not by database constraints.
-- Trail quiz and reflection legs need a queryable answers table (Stage 4).
+- Done in Stage 4: Trail quiz and reflection answers live in the `Response` table.
 - An interaction's clip must belong to the same lesson. Check in the editor (Stage 2), along with
   jump targets pointing at real clips.
 

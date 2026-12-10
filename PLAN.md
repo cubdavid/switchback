@@ -8,8 +8,8 @@
 | 1   | Learner player: YouTube and Vimeo wrapper, pause at timestamps, side panel, eight interaction types, attempts, feedback, jumps, skip and speed settings, save and resume                                                                                | Done   |
 | 2   | Authoring editor: timeline with drag-to-place markers, interaction editors, rich text and LaTeX, trim, skip segments, clip stitching, preview, folders, copy and share. Also caption upload (.vtt, .srt) and transcript storage (moved up from Stage 9) | Done   |
 | 3   | Gradebook and analytics: grid, grading queue, comments, per-question stats, CSV exports including Canvas-import format                                                                                                                                  | Done   |
-| 4   | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score                                                                                                                          | Next   |
-| 5   | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token                                                                                       |        |
+| 4   | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score                                                                                                                          | Done   |
+| 5   | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token                                                                                       | Next   |
 | 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              |        |
 | 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    |        |
 | 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 |        |
@@ -76,7 +76,11 @@ See `prisma/schema.prisma`. Summary:
   jump), `CaptionTrack`.
 - Learner work: `Learner`, `Attempt` (number, times, furthest point, score), `Response` (tries,
   answer, auto and manual score, comment), `DiscussionPost`.
-- Trails: `Trail`, `TrailLeg`, `TrailAttempt`. Stage 4 will extend how quiz and discussion legs
-  hold their interactions.
+- Trails: `Trail`, `TrailLeg` (a "section" in the app), `TrailAttempt`. Quiz, discussion and
+  reflection sections point at a `Lesson` of kind `QUESTIONS` that holds their interactions.
 - LTI: `LtiPlatform`, `LtiDeployment`, `LtiResourceLink`, `LtiState`, `GradeSync`.
 - Stage 10 adds `Annotation`, `AnnotationVote`, `Group`, `GroupMember`.
+
+| 2026-12-10 | Quiz, discussion and reflection sections of a Trail keep their questions in a `Lesson` of kind `QUESTIONS` with no video | One set of tables and one grading path for every answer. The gradebook works unchanged |
+| 2026-12-10 | Trail score is a sum of points across sections that count. One Trail switch opens sections in order. Quiz questions show one at a time. Trail grades ship as a grid plus two CSV files | Owner choices at the start of Stage 4 |
+| 2026-12-10 | Trail scores are computed live from section attempts, not stored | Manual grading and retakes change section scores. A stored copy would go stale |

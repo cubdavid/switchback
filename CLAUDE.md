@@ -41,9 +41,16 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
 - `src/components/editor/`: lesson editor UI (timeline, interaction form, Tiptap rich text).
 - `src/lib/gradebook/`: gradebook totals, learner grouping, question stats, CSV (tested).
   `src/server/gradebook.ts`: gradebook queries and grading. `src/components/gradebook/`: the UI.
+- `src/lib/trail/`: Trail settings, progress, locking, the combined score, grades grid and CSV
+  (tested). `src/server/trails.ts`: Trail editor and grades. `src/server/trail-play.ts`: the
+  learner side. `src/components/trail/`: Trail editor, learner pieces and the quiz player.
+  A Trail section is a `TrailLeg`. Quiz, discussion and reflection sections keep their questions
+  in a `Lesson` of kind `QUESTIONS` (no video) and reuse the player server and the gradebook.
 - `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
 - `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/dashboard/lessons/[id]`
-  (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/copy/[token]` (colleague copy), `/l/[slug]` (learner lesson).
+  (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV
+  export), `/copy/[token]` (colleague copy), `/l/[slug]` (learner lesson), `/t/[slug]` (learner
+  Trail).
 - `src/components/ui/`: shadcn/ui components (base-nova style, Base UI primitives).
 - `e2e/`: Playwright tests. They run against the `switchback_test` database with a stand-in video
   player (`E2E_TEST_HOOKS=1`) and the lessons from `prisma/seed-e2e.ts`.
