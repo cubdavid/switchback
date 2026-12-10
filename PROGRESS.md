@@ -1,0 +1,346 @@
+# Progress
+
+Last updated: 2026-12-10, end of Stage 4.
+
+## Done
+
+Stage 0, plan and scaffold:
+
+- Next.js 16 (App Router, Cache Components), TypeScript, Tailwind 4, shadcn/ui.
+- Prisma 6 schema and first migration for instructors, content, learner work, Trails, Canvas and LTI.
+- Auth.js v5: magic link (prints to the server console in dev), optional Google, instructor allowlist.
+- Zod schemas for the eight interaction types, jump rules, feedback and lesson settings.
+- AES-256-GCM helper for stored secrets.
+- Pages: home, sign in, dashboard (folders and lessons, read-only), lesson preview at `/l/[slug]`.
+- Seeded demo lesson at `/l/demo` with all eight interaction types.
+- 21 unit tests (Vitest), 5 end-to-end tests (Playwright), GitHub Actions CI.
+- Fresh-eyes review done. Fixes applied in the second Stage 0 commit (auth hardening, schema
+  changes for LTI attempts and soft delete, stricter validation, accessibility).
+
+Deploy prep (after Stage 0): `DEPLOY.md` guide, `vercel-build` script, Row Level Security on all
+tables. The owner approved a preview deploy on 2026-12-10. Vercel and Supabase account steps are
+the owner's to do. Sign-in on the deployed site needs SMTP or Google credentials.
+
+Stage 1, learner player:
+
+- Lesson page at `/l/[slug]` is the working player. Panel on the left, video on the right (owner
+  request). On phones the panel sits below the video.
+- One wrapper over the YouTube IFrame Player API and the Vimeo Player SDK
+  (`src/components/player/video.ts`), plus a stand-in player used only by automated tests.
+- Pure, tested logic in `src/lib/player/`: grading (partial credit), attempt rules, jump rules and
+  the playback engine (pause at timestamps, trim, skip segments, best-effort skip blocking).
+- All eight interaction types in `src/components/player/interaction-card.tsx`. Answers are graded
+  on the server (`src/server/play.ts`). The browser never receives correct answers, accepted
+  blanks, choice feedback, jump targets or rubrics.
+- Share-link learners enter a name and email. A signed token (cookie plus sessionStorage fallback
+  for iframes) identifies them. Progress saves every 10 seconds and resumes after a reload.
+- Retakes create a new attempt with a score of zero. Earlier attempts stay.
+- Polls and discussions refresh every 5 seconds.
+- LaTeX renders on the server with KaTeX (MathML included for screen readers). Rich text is
+  sanitized on output.
+- Accessibility: focus moves to the question when the video pauses, a live region announces
+  pauses, jumps and blocked skips, and every control has a label.
+- 88 unit tests and 12 end-to-end tests.
+
+Rules worth knowing (all covered by tests):
+
+- The best score across tries is kept.
+- Attempt limits apply to Multiple Choice, Check All and Fill in the Blank. Other types take one
+  submission.
+- Interactions fire when playback crosses their timestamp. A seek does not fire them.
+- An interaction placed outside the trimmed range fires at the nearest edge. One placed inside a
+  skip segment fires where the segment starts. One placed on the very end fires before the clip ends.
+- Dragging to the end of the video counts as a skip when skip-ahead is off.
+- A zero-point question shows Correct or Not quite when answered and shows Done afterward.
+- A jump on the chosen answer beats the "on correct" or "on incorrect" jump. Partial credit counts
+  as incorrect for jumps.
+- A lesson completes when the last clip ends. Unanswered questions score zero.
+- The same email typed in a new browser creates a new learner record. This blocks one student from
+  opening another student's answers by typing their email. The gradebook (Stage 3) groups by email.
+
+Stage 2, authoring editor:
+
+- Dashboard (`/dashboard`): create a lesson from a YouTube or Vimeo address, folders (create,
+  rename, delete, move a lesson), copy a lesson, remove a lesson, preview as a learner.
+- Editor (`/dashboard/lessons/[id]`) with three sections: Build, Settings, Share.
+  - Build: the video with its own controls, a timeline with one marker per interaction (drag a
+    marker or use the arrow keys, Shift moves 10 seconds), forms for all eight interaction types,
+    trim, skipped parts, several video parts (add, reorder, remove) and caption upload.
+  - Settings: title, description, folder, due date and the playback rules. The skip-ahead and
+    speed blocks are labelled best-effort.
+  - Share: publish or return to draft, share link, iframe embed code, colleague copy link.
+- Rich text with Tiptap: bold, italic, underline, lists, links, subscript, superscript, images by
+  https link with alt text. Math is typed as `$...$` and rendered with KaTeX. "Show learner view"
+  renders the sanitized result.
+- Fill in the Blank is typed as one sentence with answers in brackets:
+  `Plants take in [carbon dioxide|CO2].`
+- Everything an instructor saves passes `src/lib/editor/validate.ts` (Zod, sanitized rich text,
+  jump targets, times inside the trimmed video). Ownership is checked in `src/server/editor.ts`.
+- Jumps name a video part by position. Reordering or removing a part rewrites them.
+- An interaction or lesson with learner answers is archived, never deleted. A video part with
+  answered interactions cannot be removed.
+- Preview as learner signs the instructor in as a preview learner (`Learner.isPreview`). Each
+  preview starts fresh. Preview learners stay out of learner counts.
+- Captions (.vtt or .srt, up to 2 MB) are parsed and stored as cues in Postgres. The learner
+  transcript panel comes in Stage 9. AI drafts in Stage 8 read the same cues.
+- Colleague copy link (`/copy/[token]`): a signed-in instructor adds their own draft copy. No
+  learner data travels with a copy.
+- 122 unit tests and 16 end-to-end tests.
+- Fresh-eyes review done. No critical or high findings. Fixed: feedback fields lost spaces and
+  symbols, preview votes and posts showed to real learners, stale jump targets after moving a
+  part, learners mid-lesson lost their place when parts moved, the folder picker moved a lesson on
+  every arrow key, missing size caps on interaction content, discussion posts lost on removal.
+
+Deferred from the Stage 2 review (low severity):
+
+- Unsaved-change warning covers the interaction form only, not Settings or Trim and skip.
+- `duplicateLesson` and the jump remap write JSON copied from validated rows without a second
+  Zod pass.
+- The editor re-renders four times a second while polling video time. Move the time state into
+  the timeline when the editor feels slow.
+- Timeline markers lack Home and End keys. Each arrow press saves to the server.
+- `TimeField` keeps the last valid time when the typed text is not a time, with no announcement.
+- A double click on Preview may create two preview learners. Preview replaces a learner cookie
+  in the same browser.
+
+Stage 3, gradebook and analytics:
+
+- Gradebook at `/dashboard/lessons/[id]/grades`, linked from each dashboard row and the editor.
+- Learners: one row per person with status, score, percent, attempts, time and answers waiting
+  for a grade. Open a learner to read every answer in every attempt.
+- Needs grading: ungraded Free Response answers grouped by question. Grade one with a score and
+  a comment, or give one score to every ungraded answer.
+- Any scored answer takes a manual score and a comment. A manual score beats the automatic one.
+  Clearing the score box returns to the automatic score.
+- Questions: answered count, average and full-credit count per question, plus a table of how
+  many learners picked each choice.
+- Two CSV downloads: every attempt with answers, scores and comments, and a file in the Canvas
+  gradebook import layout.
+- Learners see instructor comments on the Lesson complete panel.
+- Logic lives in `src/lib/gradebook/` (tested) and `src/server/gradebook.ts`.
+- 136 unit tests and 18 end-to-end tests.
+- Fresh-eyes review done. No cross-instructor access found. Fixed: a second sign-in with a
+  classmate's email replaced a finished grade, the Canvas file exported partial scores, a comment
+  alone created a score override, zero-point Free Responses stuck in the queue, focus loss after
+  saving a grade, repeated labels.
+
+Deferred from the Stage 3 review:
+
+- `Attempt.score` is rewritten outside a transaction by grading and by the player. The gradebook
+  and the player both compute totals live, so nothing reads a stale value today. Add a
+  transaction with a per-attempt lock before LTI grade passback (Stage 7) reads the column.
+- Check the Canvas import file against a real Canvas course in Stage 5.
+- A manual score above the points stays when the instructor later lowers the points.
+
+Gradebook rules worth knowing:
+
+- People are matched by email (lower case). A learner who opens the link in a second browser
+  shows as one row with a note.
+- The newest completed attempt is the grade of record. A retake replaces the score once the
+  learner finishes the retake. An attempt in progress counts only when nothing is finished.
+- Instructor previews never show.
+- Answers to removed interactions stay stored and are left out of scores.
+- CSV cells that start with =, +, - or @ get a leading apostrophe, so a spreadsheet never runs
+  learner text as a formula.
+- The Canvas file leaves the score empty for a learner who has not finished or still waits on a
+  grade, so an import never lowers a Canvas grade.
+- The Canvas file puts the learner email in SIS Login ID. Canvas matches rows by ID, SIS User ID
+  or SIS Login ID, so the match depends on how the school sets login IDs. Stage 5 adds matching
+  against a Canvas gradebook export.
+
+Stage 4, Trails:
+
+- A Trail is a sequence of sections with one combined score. Section types: text page, video
+  lesson, quiz, discussion, reflection. In the database a section is a `TrailLeg`.
+- Dashboard: "Your Trails" with create, edit, grades, preview and remove.
+- Trail editor at `/dashboard/trails/[id]`: add, reorder and remove sections, write text pages
+  (rich text with math), pick a video lesson, open the question editor for quiz, discussion and
+  reflection sections, mark a section as practice, publish, share link.
+- One Trail setting, "Complete sections in order": each section opens after the one before.
+- Quiz, discussion and reflection sections keep their questions in a lesson with no video
+  (`Lesson.kind = QUESTIONS`, `Interaction.clipId` null). Answers, attempts, grading, retakes
+  and the gradebook work the same as inside a video lesson. Their editor is
+  `src/components/editor/question-set-editor.tsx` (no timestamps, no jumps, reorder buttons).
+- Learner page at `/t/[slug]`: join once, section list with status, the combined score, and
+  the current section. Quiz questions show one at a time with Back, Next and a review step.
+- Trail grades at `/dashboard/trails/[id]/grades`: one row per learner, one column per section,
+  the combined score, a per-learner CSV and a Canvas import file. Each column links to that
+  section's own gradebook for answers, manual grades and comments.
+- Logic lives in `src/lib/trail/` (tested), `src/server/trails.ts` (instructor side) and
+  `src/server/trail-play.ts` (learner side).
+- Migration `trail_sections`: adds `Lesson.kind`, makes `Interaction.clipId` optional. No new
+  tables.
+- 157 unit tests and 23 end-to-end tests.
+- Fresh-eyes review done. No critical or high findings, no cross-instructor access and no
+  answer leaks. Fixed: one shared rule (`lessonAvailable`) decides if a section is ready, so
+  the learner page and the grades grid agree. A question set with no questions shows as "Not
+  available". The server refuses answers to a locked question section (`questionsOpenFor`).
+  A learner joins a Trail only on the Trail page. The text page limit applies to the cleaned
+  text. Moving to another section moves focus to the section heading. The join form explains
+  blocked cookies. Removal warnings tell the truth about grades. Retake wording is accurate.
+
+Trail rules worth knowing:
+
+- The Trail score is a sum of points: earned points across the sections that count, out of the
+  points possible in those sections. Text pages and discussions carry no points.
+- A section is done when the learner marks a text page as read, or finishes an attempt at the
+  section's lesson or questions. Each section uses the newest finished attempt.
+- A practice section must still be finished. Its points stay out of the score.
+- A section whose lesson was removed or returned to draft shows as "Not available". It carries
+  no points and never blocks the sections after it.
+- Publishing a Trail needs at least one section, text on every text page, a published lesson
+  on every video section and at least one question in every question section.
+- Trail grades list the learners who joined the Trail. A person who took a section's video
+  lesson by its own link and never joined the Trail is left out. One who did join gets credit
+  for that lesson work (matched by email).
+- Removing a section or a Trail archives its questions when real learners answered them and
+  deletes them otherwise. Video lessons always stay on the dashboard.
+- The Canvas file leaves the score empty until the learner finishes every section and nothing
+  waits for grading.
+- Locking hides a locked section's content and questions. A video lesson that is also shared
+  by its own link stays reachable by that link.
+
+### Stage 5: Canvas without admin help
+
+- Canvas connection (`/dashboard/canvas`, linked from the dashboard header). The instructor pastes
+  a personal Canvas access token. Switchback checks the token with Canvas, stores the token
+  encrypted and never shows the token again. Disconnect deletes the token.
+- Send to Canvas, in the Share tab of a lesson and in the Trail editor. Pick a course, an optional
+  module, graded or ungraded (asked every time) and publish now or later. Switchback creates a
+  Canvas page with the activity embedded. Graded also creates a no-submission assignment worth the
+  activity's points. Each send is listed with links to the Canvas page and the gradebook column.
+- Send grades to Canvas, on the lesson grades screen, the Trail grades screen and beside each
+  graded send. Scores go to the gradebook column for learners whose email matches a Canvas
+  student (email or login name). Unfinished work and work waiting on a manual grade are held
+  back. Unmatched learners are listed for hand entry. The column's points follow the activity.
+- Embed code now exists for Trails too. Embed code includes a plain "open in a new tab" link.
+- Only learner pages (`/l/*`, `/t/*`) load inside a frame on another site. Every other page
+  sends `frame-ancestors 'self'`.
+- The Trail join form offers a new-tab link when the browser blocks the cookie.
+- Logic in `src/lib/canvas/canvas.ts` (tested). Server in `src/server/canvas.ts`.
+- No migration. `CanvasConnection` and `CanvasPush` existed since Stage 0.
+- 167 unit tests and 26 end-to-end tests. The Canvas tests run against a stand-in Canvas server
+  (`e2e/support/fake-canvas.mjs`).
+
+- Fresh-eyes review done. No critical findings. Token handling, the address check, ownership
+  checks and the frame rule came back clean. Fixed: an email used by more than one sign-in is
+  held back from Send grades and listed for review (learners type their own email). A send is
+  tied to its Canvas site. Switchback watches the Canvas grading job and reports "recorded" or
+  "still recording". The record of a send is written right after the page exists. Links from
+  Canvas are kept only when they point at the connected site. A cut-off roster is an error.
+  Focus moves into and out of the send form.
+
+Canvas rules worth knowing:
+
+- Canvas grades only a published assignment. Publish the column in Canvas before Send grades.
+- Send grades overwrites the Canvas score with the Switchback score for matched learners.
+- Removing a record in Switchback changes nothing in Canvas.
+- A school with its own Canvas domain needs the host in `CANVAS_EXTRA_HOSTS`.
+
+Open items from Stage 5:
+
+- Real Canvas is unreachable from the cloud session and CI. The owner must test against
+  usu.instructure.com: connect, send, embed in each browser (Chrome, Safari, Firefox), send grades.
+- A Trail inside a Canvas frame depends on a partitioned cookie. Where the cookie is blocked,
+  the learner opens the Trail in a new tab.
+- Canvas API terms ask apps with many users to use OAuth and not pasted tokens. Fine for one
+  owner. Before other instructors join, move to LTI (Stage 7) or a Canvas developer key.
+- Send to Canvas embeds the address of the site you are on. A send from a Vercel preview address
+  points Canvas at the preview. Send real course content from the production address.
+- Learners type their own email. A learner who types a classmate's email also affects the
+  gradebook and the CSV. LTI launches (Stage 7) remove this.
+- Editor pages load the full gradebook only to read the points possible. Slow for big classes.
+- The grades report is announced when inserted. Several sends to one course share link names.
+- The embed has a fixed height (760 for a lesson, 900 for a Trail). No auto-resize.
+
+Open items from Stage 4:
+
+- The Trail page reads the learner from the cookie only. A browser that blocks the cookie
+  inside the Canvas iframe sees the join form again. Test in a real Canvas page in Stage 5.
+- `TrailAttempt.score`, `maxScore` and `completedAt` are not written. Scores are computed live.
+  Stage 7 (grade passback) decides what to store.
+- Trails have no folders, no copy and no colleague copy link yet.
+- Answers in an archived question set (section or Trail removed) have no screen. The rows
+  stay in the database. A read-only grades screen for archived sets is not built.
+- A video lesson inside a locked section stays reachable by the lesson's own link. Finishing
+  a section with no answers still unlocks the next one. Both are by design for now.
+- `addLeg` has no lock, so two fast clicks might give two sections the same position.
+- Two learner rows under one email: the learner page reads one row, the grades grid merges
+  by email.
+- Owner-only server actions for video lessons (`saveLesson`, `addClip`, `moveInteraction`)
+  do not refuse a questions lesson. The screens never call them this way.
+
+## Next
+
+Stage 6, SCORM 1.2 export of a quiz lesson or Trail (thin online wrapper, click-by-click upload
+steps for Canvas).
+
+## How to run
+
+On your computer (needs Node 22 and Docker):
+
+1. `cp .env.example .env`, then fill in `AUTH_SECRET`, `ENCRYPTION_KEY` (commands are in the file)
+   and put your email in `INSTRUCTOR_EMAILS`.
+2. `npm install`
+3. `npm run db:up`
+4. `npm run db:migrate`
+5. `npm run db:seed`
+6. `npm run dev`, then open http://localhost:3000
+
+In a Claude Code cloud session: `npm ci && bash scripts/cloud-setup.sh`, then `npm run dev`.
+
+Sign in during development: enter your email at `/signin`. The sign-in link prints in the terminal
+running `npm run dev`. Paste the link into your browser.
+
+Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm run e2e`
+
+## Known issues and open items
+
+- The demo video plays (owner confirmed on the Vercel preview, 2026-12-10).
+- The real YouTube and Vimeo players are unreachable from the cloud session and from CI. Automated
+  tests use the stand-in player. Real-player behavior (pause timing, seek-back, speed lock, Vimeo)
+  needs a manual check after each deploy.
+- Desktop puts the panel left of the video, while the page order for keyboards and screen readers
+  is video first, panel second. Review in the Stage 9 audit.
+- Interaction timestamps in the seed are evenly spaced placeholders, not matched to the narration.
+- Production email for magic links is not set up. Needs an SMTP provider with a free tier before
+  Stage 11. Google sign-in needs OAuth credentials from the owner.
+- `npm audit` reports advisories in dev dependencies. Review in Stage 11.
+
+Deferred from the Stage 0 review:
+
+- Magic links are consumed by one GET. University mail scanners (for example Microsoft Safe Links)
+  open links ahead of the reader and burn the token. Add a confirm page with a button before
+  production use (Stage 11 at the latest, sooner if sign-in emails go to a USU inbox).
+- The sign-in form tells a visitor whether an email is on the instructor list and has no rate
+  limit. Add throttling in Stage 11.
+- "Exactly one of" rules (`DiscussionPost` author, `LtiResourceLink` target) and attempt number
+  uniqueness are enforced in code, not by database constraints.
+- Done in Stage 4: Trail quiz and reflection answers live in the `Response` table.
+- An interaction's clip must belong to the same lesson. Check in the editor (Stage 2), along with
+  jump targets pointing at real clips.
+
+Fixed after the Stage 1 review: end-of-video skip bypass, interactions that never fired (skip
+segments, trim edges, the natural end), a stuck screen when completion failed to save, one player
+removing the next player's frame, background-tab seek-back loops, focus lost after the last
+Continue, prompts not tied to their answer controls, math rendered inside attributes, false Vimeo
+errors, zero-point outcomes, a "Not you?" link for shared computers.
+
+Deferred from the Stage 1 review:
+
+- The server trusts the browser for watch progress. A learner who calls the server directly is
+  able to answer and complete without watching. Skip blocking is best-effort by design. Do not
+  treat completion as proof of watching.
+- No rate limit on joining a lesson or posting to a discussion. Add throttling in Stage 11.
+- Email is unverified on share links, so a learner is able to type another student's email. LTI
+  launches (Stage 6) carry a verified identity. The gradebook (Stage 3) should flag duplicates.
+- The learner token is kept in sessionStorage as the iframe fallback and lasts 180 days with no
+  revocation. Consider a shorter fallback token in Stage 11. It is signed with `AUTH_SECRET`
+  directly, not a derived key.
+- Poll results count every attempt, so a retake votes twice. Poll and discussion refresh reads the
+  full list every 5 seconds per viewer.
+- Anyone with a share link and any name is able to read classmates' names and posts in a discussion.
+- Web Embed must reject the app's own host (editor check, Stage 2).
+- Time-on-task loses up to 10 seconds per tab hide.
+- Manual check on real YouTube: resume on a cued video with a start time.
+- End-to-end tests leave learners in the test database and one assertion depends on test order.

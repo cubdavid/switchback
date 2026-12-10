@@ -1,0 +1,102 @@
+# Switchback
+
+Interactive video lessons for college instructors, delivered into Canvas. Instructors place
+interactions at timestamps in YouTube or Vimeo videos. Learners answer in a side panel while the
+video is paused. Scores go to a gradebook and to Canvas.
+
+Read `PROGRESS.md` first (current state, how to run, what is next), then `PLAN.md` (stages and
+decisions). Next.js in this repo is newer than most training data: see @AGENTS.md and read the
+bundled docs in `node_modules/next/dist/docs/` before using a Next.js API.
+
+## Commands
+
+| Task                                                         | Command                        |
+| ------------------------------------------------------------ | ------------------------------ |
+| Start local Postgres (Docker)                                | `npm run db:up`                |
+| Cloud container setup (system Postgres, .env, migrate, seed) | `bash scripts/cloud-setup.sh`  |
+| Apply migrations, create a new one                           | `npm run db:migrate`           |
+| Seed the demo lesson                                         | `npm run db:seed`              |
+| Dev server                                                   | `npm run dev`                  |
+| Lint                                                         | `npm run lint`                 |
+| Typecheck                                                    | `npm run typecheck`            |
+| Unit tests (Vitest)                                          | `npm test`                     |
+| Production build                                             | `npm run build`                |
+| Vercel build (migrate deploy, optional demo seed, build)     | `npm run vercel-build`         |
+| End-to-end tests (Playwright, needs a build first)           | `npm run build && npm run e2e` |
+
+A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
+
+## Structure
+
+- `prisma/schema.prisma`: data model. `prisma/seed.ts`: demo lesson.
+- `src/auth.ts`: Auth.js (magic link, optional Google, instructor allowlist).
+- `src/lib/`: framework-free logic with tests beside each file (`*.test.ts`).
+  - `interactions/schema.ts`: Zod schemas for the eight interaction types, jumps, feedback.
+  - `lesson/settings.ts`: lesson settings schema. `crypto.ts`: AES-256-GCM for stored secrets.
+  - `player/`: grading, attempt rules, jumps, playback engine, learner-safe views (all unit tested).
+- `src/server/play.ts`: server side of the player (attempts, grading, progress, polls, discussions).
+- `src/lib/editor/`: editor validation, defaults, fill-blank bracket syntax, jump remapping (tested).
+- `src/server/editor.ts`: server side of the dashboard and editor (ownership checks live here).
+  `src/app/dashboard/actions.ts`: the server actions that call it.
+- `src/components/editor/`: lesson editor UI (timeline, interaction form, Tiptap rich text).
+- `src/lib/gradebook/`: gradebook totals, learner grouping, question stats, CSV (tested).
+  `src/server/gradebook.ts`: gradebook queries and grading. `src/components/gradebook/`: the UI.
+- `src/lib/trail/`: Trail settings, progress, locking, the combined score, grades grid and CSV
+  (tested). `src/server/trails.ts`: Trail editor and grades. `src/server/trail-play.ts`: the
+  learner side. `src/components/trail/`: Trail editor, learner pieces and the quiz player.
+  A Trail section is a `TrailLeg`. Quiz, discussion and reflection sections keep their questions
+  in a `Lesson` of kind `QUESTIONS` (no video) and reuse the player server and the gradebook.
+- `src/lib/canvas/canvas.ts`: Canvas address check, embed code, record of a send, grade matching
+  (tested). `src/server/canvas.ts`: the Canvas connection (encrypted token), Send to Canvas and
+  Send grades. `src/app/dashboard/canvas-actions.ts`: its server actions.
+  `src/components/canvas/`: the UI. `e2e/support/fake-canvas.mjs`: stand-in Canvas for tests.
+- `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
+- `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/dashboard/lessons/[id]`
+  (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/canvas` (Canvas connection), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV
+  export), `/copy/[token]` (colleague copy), `/l/[slug]` (learner lesson), `/t/[slug]` (learner
+  Trail).
+- `src/components/ui/`: shadcn/ui components (base-nova style, Base UI primitives).
+- `e2e/`: Playwright tests. They run against the `switchback_test` database with a stand-in video
+  player (`E2E_TEST_HOOKS=1`) and the lessons from `prisma/seed-e2e.ts`.
+
+## Rules
+
+Product
+
+- Switchback is an original product. Do not copy PlayPosit's name, logo, wording or visual design.
+- YouTube policy: never overlay content on the YouTube player and never hide its controls.
+  Interactions show in the side panel (below the player on phones) while the video is paused.
+- Blocking skip-ahead is best-effort (detect a forward seek past the furthest point watched and
+  seek back). Label it "best-effort" in the settings UI.
+- WCAG 2.1 AA on every screen, built in as each screen is written: keyboard access, visible focus,
+  labels, live-region announcements, 4.5:1 text contrast.
+
+Data and safety
+
+- FERPA: store only name, email, LMS user ID, answers and scores for learners. Every learner row
+  must cascade on Learner delete.
+- Never log answers, tokens, magic links (outside local dev) or secrets. Prisma query logging stays off.
+- Encrypt stored secrets with `src/lib/crypto.ts`.
+- The Canvas token goes only to the origin approved by `canvasBaseUrl` and never to the browser.
+- Only `/l/*` and `/t/*` load inside a frame on another site (`next.config.ts`). Keep every
+  instructor page out of that exemption.
+- Every migration that creates a table must also run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`
+  on the new table (Supabase exposes the public schema through its Data API).
+- Never send interaction configs (correct answers) to the browser. Grade on the server.
+- Never run destructive commands (`migrate reset`, `db push --force-reset`, `DROP`, `TRUNCATE`)
+  against anything other than a local or test database. Prisma also blocks these for AI agents
+  without the owner's explicit consent. Respect the block.
+- Never deploy to production or change production settings without asking the owner first.
+
+Engineering
+
+- Stack: Next.js App Router, TypeScript, Tailwind 4, shadcn/ui, Prisma 6, PostgreSQL, Auth.js v5,
+  Zod 4, Vitest, Playwright. Prefer simple, well-known libraries. Ask before adding a major one.
+- Cache Components is on. Code reading cookies, params or the database must sit inside
+  `<Suspense>` (see `src/app/dashboard/page.tsx` for the pattern).
+- Validate every JSON column with its Zod schema on write and on read.
+- Write tests for grading logic, jump logic and attempt rules.
+- Run Playwright with `--trace off`.
+- Work one stage at a time. End each stage with green checks, a commit, a push, an updated
+  `PROGRESS.md`, a fresh-eyes review by a subagent and a click-through checklist for the owner.
+- Free tier only: Vercel Hobby and Supabase Free. Do not add paid services.

@@ -1,0 +1,14 @@
+# Local development database only.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: switchback
+      POSTGRES_PASSWORD: switchback
+      POSTGRES_DB: switchback
+    ports:
+      - "5432:5432"
+    volumes:
+      - switchback-db:/var/lib/postgresql/data
+volumes:
+  switchback-db:
