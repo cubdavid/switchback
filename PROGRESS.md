@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10, end of Stage 1.
+Last updated: 2026-12-10, end of Stage 2.
 
 ## Done
 
@@ -55,10 +55,38 @@ Rules worth knowing (all covered by tests):
 - The same email typed in a new browser creates a new learner record. This blocks one student from
   opening another student's answers by typing their email. The gradebook (Stage 3) groups by email.
 
+Stage 2, authoring editor:
+- Dashboard (`/dashboard`): create a lesson from a YouTube or Vimeo address, folders (create,
+  rename, delete, move a lesson), copy a lesson, remove a lesson, preview as a learner.
+- Editor (`/dashboard/lessons/[id]`) with three sections: Build, Settings, Share.
+  - Build: the video with its own controls, a timeline with one marker per interaction (drag a
+    marker or use the arrow keys, Shift moves 10 seconds), forms for all eight interaction types,
+    trim, skipped parts, several video parts (add, reorder, remove) and caption upload.
+  - Settings: title, description, folder, due date and the playback rules. The skip-ahead and
+    speed blocks are labelled best-effort.
+  - Share: publish or return to draft, share link, iframe embed code, colleague copy link.
+- Rich text with Tiptap: bold, italic, underline, lists, links, subscript, superscript, images by
+  https link with alt text. Math is typed as `$...$` and rendered with KaTeX. "Show learner view"
+  renders the sanitized result.
+- Fill in the Blank is typed as one sentence with answers in brackets:
+  `Plants take in [carbon dioxide|CO2].`
+- Everything an instructor saves passes `src/lib/editor/validate.ts` (Zod, sanitized rich text,
+  jump targets, times inside the trimmed video). Ownership is checked in `src/server/editor.ts`.
+- Jumps name a video part by position. Reordering or removing a part rewrites them.
+- An interaction or lesson with learner answers is archived, never deleted. A video part with
+  answered interactions cannot be removed.
+- Preview as learner signs the instructor in as a preview learner (`Learner.isPreview`). Each
+  preview starts fresh. Preview learners stay out of learner counts.
+- Captions (.vtt or .srt, up to 2 MB) are parsed and stored as cues in Postgres. The learner
+  transcript panel comes in Stage 9. AI drafts in Stage 8 read the same cues.
+- Colleague copy link (`/copy/[token]`): a signed-in instructor adds their own draft copy. No
+  learner data travels with a copy.
+- 120 unit tests and 16 end-to-end tests.
+
 ## Next
 
-Stage 2, authoring editor (timeline, interaction editors, rich text and LaTeX, trim, skip
-segments, clip stitching, preview, folders, copy and share, caption upload).
+Stage 3, gradebook and analytics (grid, grading queue, comments, per-question stats, CSV exports
+including the Canvas-import format).
 
 ## How to run
 

@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | 0 | Plan and scaffold | Done |
 | 1 | Learner player: YouTube and Vimeo wrapper, pause at timestamps, side panel, eight interaction types, attempts, feedback, jumps, skip and speed settings, save and resume | Done |
-| 2 | Authoring editor: timeline with drag-to-place markers, interaction editors, rich text and LaTeX, trim, skip segments, clip stitching, preview, folders, copy and share. Also caption upload (.vtt, .srt) and transcript storage (moved up from Stage 9) | Next |
-| 3 | Gradebook and analytics: grid, grading queue, comments, per-question stats, CSV exports including Canvas-import format | |
+| 2 | Authoring editor: timeline with drag-to-place markers, interaction editors, rich text and LaTeX, trim, skip segments, clip stitching, preview, folders, copy and share. Also caption upload (.vtt, .srt) and transcript storage (moved up from Stage 9) | Done |
+| 3 | Gradebook and analytics: grid, grading queue, comments, per-question stats, CSV exports including Canvas-import format | Next |
 | 4 | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score | |
 | 5 | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token | |
 | 6 | SCORM 1.2 export of a quiz lesson or Trail | |
@@ -47,6 +47,14 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-10 | Best score across tries is kept. A seek never fires an interaction. A new browser with a known email creates a new learner | See `PROGRESS.md`, "Rules worth knowing" |
 | 2026-12-10 | Share-link learners are identified by a signed token (HS256, `AUTH_SECRET`), no extra column | Simple, and deletable with the learner row |
 | 2026-12-10 | Added `jose`, `sanitize-html`, `katex`, `@vimeo/player`, `server-only` | Tokens, safe rich text, math, Vimeo |
+
+| 2026-12-10 | Rich text editor is Tiptap 3 (starter kit, image, subscript, superscript) | Owner choice. Free, well known, accessible toolbar |
+| 2026-12-10 | Images are added by https link with alt text. No uploads | Owner choice. Keeps storage free |
+| 2026-12-10 | Captions are stored as parsed cues (JSON) on `CaptionTrack` in Postgres | No file storage needed. Stage 8 and Stage 9 read the cues |
+| 2026-12-10 | Fill in the Blank is authored as a sentence with `[answer|alternate]` brackets | Faster to type than a form per blank |
+| 2026-12-10 | Preview as learner uses a `Learner` row with `isPreview = true`, cleared on each preview | The preview runs the real player and grading. Counts and gradebooks exclude it |
+| 2026-12-10 | Each interaction has its own Save button. Leaving unsaved work asks first | Clear for the author. No silent loss, no half-saved questions |
+| 2026-12-10 | Instructor sign-in on the deployed site uses Google | Owner choice. Free and needs no email server |
 
 ## Known platform limits to design around
 

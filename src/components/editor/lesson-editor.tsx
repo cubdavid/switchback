@@ -482,7 +482,7 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
                           aria-current={active ? "true" : undefined}
                           onClick={() => select(item.id)}
                           className={`flex w-full items-baseline gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
-                            active ? "border-primary bg-accent" : "bg-card hover:bg-accent"
+                            active ? "border-primary bg-primary/10" : "bg-card hover:bg-muted"
                           }`}
                         >
                           <span className="font-mono tabular-nums">{formatTimestamp(item.timeSec)}</span>
