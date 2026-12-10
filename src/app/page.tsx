@@ -15,7 +15,8 @@ export default function HomePage() {
         className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-4 py-16"
       >
         <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-          Turn any video into a lesson your students work through.
+          Turn any video into a lesson your students{" "}
+          <span className="underline decoration-accent decoration-4 underline-offset-8">work through</span>.
         </h1>
         <p className="max-w-prose text-lg text-muted-foreground">
           Place questions, polls and discussions at moments in a YouTube or Vimeo video. The video pauses,

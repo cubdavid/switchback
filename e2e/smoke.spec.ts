@@ -7,6 +7,7 @@ test("home page links to the demo lesson", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "Open the demo lesson" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "A year of carbon dioxide" })).toBeVisible();
+  await expect(page).toHaveTitle("A year of carbon dioxide | Switchback");
   await expect(page.getByRole("listitem").filter({ hasText: "Multiple Choice" })).toBeVisible();
   await expect(page.getByRole("list").last().getByRole("listitem")).toHaveCount(8);
 });

@@ -8,7 +8,15 @@ import { db } from "@/lib/db";
 import { INTERACTION_LABELS } from "@/lib/interactions/schema";
 import { formatTimestamp } from "@/lib/time";
 
-export const metadata: Metadata = { title: "Lesson" };
+/** Tab title is the lesson title. Drafts and unknown slugs get a generic title, so draft names stay private. */
+export async function generateMetadata({ params }: PageProps<"/l/[slug]">): Promise<Metadata> {
+  const { slug } = await params;
+  const lesson = await db.lesson.findUnique({
+    where: { shareSlug: slug },
+    select: { title: true, status: true, archivedAt: true },
+  });
+  return { title: lesson && lesson.status === "PUBLISHED" && !lesson.archivedAt ? lesson.title : "Lesson" };
+}
 
 function embedUrl(provider: "YOUTUBE" | "VIMEO", videoRef: string, startSec: number) {
   const start = Math.floor(startSec);
@@ -53,8 +61,6 @@ async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
       className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-4 py-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
     >
       <div className="flex flex-col gap-4">
-        {/* React hoists <title> into the head. Rendered only after the draft check above. */}
-        <title>{`${lesson.title} | Switchback`}</title>
         <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
         {lesson.description && <p className="text-muted-foreground">{lesson.description}</p>}
         {clip ? (

@@ -52,7 +52,7 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-10 | Live updates by short polling | Vercel has no long-lived WebSockets. Free and simple |
 | 2026-12-10 | Embedded sessions use partitioned cookies plus a signed token fallback | Browsers block third-party cookies inside the Canvas iframe |
 | 2026-12-10 | E2E setup uses `prisma migrate deploy`, never `migrate reset` | Non-destructive. Prisma blocks reset for AI agents |
-| 2026-12-10 | Placeholder alpenglow palette (rose primary, slate text, warm background) in `src/app/globals.css` | Owner asked for Alpenglow colors. Exact brand hex codes still needed |
+| 2026-12-10 | Alpenglow Education brand colors in `src/app/globals.css`: blue `#00578b` (primary), yellow `#fab24d` (accent fills and decoration only) | Supplied by the owner. Yellow fails contrast as text on white |
 
 | 2026-12-10 | Lessons and interactions are archived (`archivedAt`), not deleted, once learners have worked on them | A delete would cascade and erase graded answers |
 | 2026-12-10 | `Attempt` and `TrailAttempt` carry an optional `resourceLinkId` | The same learner may meet the same lesson in two Canvas assignments or courses. Grade passback needs to know which |

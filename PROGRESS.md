@@ -45,7 +45,6 @@ Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm r
   verified from the cloud session because YouTube is unreachable there. If the video does not
   play, change `DEMO_VIDEO` in `prisma/seed.ts` and re-run `npm run db:seed`.
 - Interaction timestamps in the seed are evenly spaced placeholders, not matched to the narration.
-- Colors are a placeholder alpenglow palette. Waiting on the Alpenglow Education hex codes.
 - Production email for magic links is not set up. Needs an SMTP provider with a free tier before
   Stage 11. Google sign-in needs OAuth credentials from the owner.
 - The lesson page is a preview (plain embed plus a list of interactions). The player is Stage 1.
