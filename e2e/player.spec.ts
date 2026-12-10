@@ -211,3 +211,21 @@ test("the next person on a shared computer can start as themselves", async ({ pa
   await page.reload();
   await expect(page.getByLabel("Your name")).toBeVisible();
 });
+
+test("moving the scrubber while a question is open does not skip ahead", async ({ page }) => {
+  await join(page, "e2e", "Open Dragger");
+  await page.getByTestId("fake-toggle").click();
+  await expect(heading(page, "Poll")).toBeVisible();
+  await page.getByTestId("fake-seek").fill("9");
+  await page.getByTestId("fake-seek-go").click();
+  await page.getByTestId("fake-toggle").click();
+  await expect(page.getByTestId("fake-player")).toHaveAttribute("data-state", "paused");
+  await expect.poll(() => time(page)).toBeLessThan(2);
+  // Answering resumes from the question, not from where the scrubber was left.
+  await page.getByTestId("fake-seek-go").click();
+  await panel(page).getByRole("radio", { name: "North" }).check();
+  await panel(page).getByRole("button", { name: "Vote" }).click();
+  await next(page);
+  await expect(heading(page, "Multiple Choice")).toBeVisible();
+  expect(await time(page)).toBeLessThan(3);
+});

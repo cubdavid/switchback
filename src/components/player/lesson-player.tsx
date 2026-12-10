@@ -35,6 +35,7 @@ import { createVideo, type VideoController } from "./video";
 const TOKEN_KEY = "sb_learner_token";
 const TICK_MS = 250;
 const SAVE_MS = 10_000;
+const SETTLE_MS = 1_000;
 
 type Props = { lesson: LessonView; visitor: Visitor; fakePlayer: boolean };
 
@@ -110,6 +111,8 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
   /** The video reached its end while questions were still waiting: finish after the last one. */
   const pendingEndRef = useRef(false);
   const rateRef = useRef(1);
+  /** After the app moves the playhead, the loop waits this long for the real player to settle. */
+  const settleUntilRef = useRef(0);
   const lastTickRef = useRef(0);
   const lastSaveRef = useRef(0);
   const announceCount = useRef(0);
@@ -244,6 +247,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
     if (controllerRef.current !== controller) return;
     if (!lesson.settings.allowSkipAhead && cur > engine.furthest + maxStep()) {
       engineRef.current = { ...engine, prev: engine.furthest };
+      settleUntilRef.current = Date.now() + SETTLE_MS;
       controller.seekTo(engine.furthest);
       announce("Skipping ahead is turned off for this lesson. The video moved back to where you left off.");
       return;
@@ -259,6 +263,19 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
     }
     void finishClip();
   }, [lesson, announce, finishClip, maxStep, openQuestions]);
+
+  /** A drag on the scrubber while a question is open is undone: back to the question's moment. */
+  const holdAtQuestion = useCallback(async () => {
+    const controller = controllerRef.current;
+    const engine = engineRef.current;
+    if (!controller || !engine) return;
+    const cur = await controller.getCurrentTime();
+    if (controllerRef.current !== controller || engineRef.current !== engine) return;
+    if (Math.abs(cur - engine.prev) > 1) {
+      settleUntilRef.current = Date.now() + SETTLE_MS;
+      controller.seekTo(engine.prev);
+    }
+  }, []);
 
   // Create the player for the current clip.
   const sessionId = session?.attempt.id;
@@ -283,9 +300,10 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
       },
       {
         onPlay: () => {
-          // The video stays paused while a question is open.
+          // The video stays paused, and stays put, while a question is open.
           if (queueRef.current.length > 0) {
             controllerRef.current?.pause();
+            void holdAtQuestion();
             announce("Answer the question in the panel to continue the video.");
           }
         },
@@ -329,6 +347,9 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
       const current = sessionRef.current;
       const allowed = maxStep();
       lastTickRef.current = Date.now();
+      // A real player needs a moment to finish a seek. Reading the time sooner returns the old
+      // position and would trigger the same seek again and again.
+      if (Date.now() < settleUntilRef.current) return;
       if (busy || !controller || !engine || !current || queueRef.current.length > 0 || endedRef.current)
         return;
       busy = true;
@@ -342,6 +363,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
         engineRef.current = result.state;
         for (const action of result.actions) {
           if (action.type === "seek") {
+            settleUntilRef.current = Date.now() + SETTLE_MS;
             controller.seekTo(action.to);
             if (action.to < cur && !lesson.settings.allowSkipAhead) {
               announce(
@@ -446,10 +468,14 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
         return;
       }
       if (engineRef.current) engineRef.current = afterJump(engineRef.current, jump.timeSec);
+      settleUntilRef.current = Date.now() + SETTLE_MS;
       controller?.seekTo(jump.timeSec);
       announce(`Moving to ${formatTimestamp(jump.timeSec)}. Video playing.`);
     } else {
       announce("Video playing.");
+      // Resume from the question's moment, even if the scrubber was moved while it was open.
+      void holdAtQuestion().then(() => controller?.play());
+      return;
     }
     controller?.play();
   }
