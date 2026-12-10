@@ -1,26 +1,28 @@
 "use client";
 
 import { useId } from "react";
+import { type CanvasInfo, SendToCanvas } from "@/components/canvas/send-to-canvas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { embedCode } from "@/lib/canvas/canvas";
 import type { EditorLesson } from "@/lib/editor/types";
 
 type Props = {
   lesson: EditorLesson;
   origin: string;
+  canvas: CanvasInfo;
   busy: boolean;
   onStatus: (status: "DRAFT" | "PUBLISHED") => void;
   onCopyLink: (enabled: boolean) => void;
   onNotice: (message: string) => void;
 };
 
-export function SharePanel({ lesson, origin, busy, onStatus, onCopyLink, onNotice }: Props) {
+export function SharePanel({ lesson, origin, canvas, busy, onStatus, onCopyLink, onNotice }: Props) {
   const id = useId();
   const published = lesson.status === "PUBLISHED";
   const link = `${origin}/l/${lesson.shareSlug}`;
-  const safeTitle = lesson.title.replace(/[<>"&]/g, " ");
-  const embed = `<iframe src="${link}" title="${safeTitle}" width="100%" height="760" style="border:0" allow="fullscreen" allowfullscreen></iframe>`;
+  const embed = embedCode(link, lesson.title);
   const copyLink = lesson.copyToken ? `${origin}/copy/${lesson.copyToken}` : null;
 
   const copy = (text: string, what: string) => {
@@ -70,14 +72,14 @@ export function SharePanel({ lesson, origin, busy, onStatus, onCopyLink, onNotic
           <textarea
             id={`${id}-embed`}
             readOnly
-            rows={3}
+            rows={5}
             className="rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={embed}
             onFocus={(e) => e.target.select()}
           />
           <p className="text-sm text-muted-foreground">
-            In Canvas, edit a page, open the HTML editor and paste this code. Scores reach the Canvas
-            gradebook in a later stage.
+            In Canvas, edit a page, open the HTML editor (the &lt;/&gt; button) and paste this code. Or let
+            Switchback build the page for you with Send to Canvas below.
           </p>
           <Button
             type="button"
@@ -89,6 +91,8 @@ export function SharePanel({ lesson, origin, busy, onStatus, onCopyLink, onNotic
           </Button>
         </div>
       </section>
+
+      <SendToCanvas kind="lesson" targetId={lesson.id} published={published} canvas={canvas} />
 
       <section aria-labelledby={`${id}-colleague`} className="flex flex-col gap-3">
         <h2 id={`${id}-colleague`} className="text-lg font-semibold">

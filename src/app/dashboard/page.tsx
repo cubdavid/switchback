@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { currentInstructor } from "@/auth";
@@ -31,6 +32,9 @@ export default function DashboardPage() {
   return (
     <>
       <SiteHeader>
+        <Link href="/dashboard/canvas" className="font-medium underline underline-offset-4">
+          Canvas connection
+        </Link>
         <form action={signOutAction}>
           <Button type="submit" variant="outline" size="sm">
             Sign out

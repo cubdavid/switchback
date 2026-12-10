@@ -46,9 +46,13 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   learner side. `src/components/trail/`: Trail editor, learner pieces and the quiz player.
   A Trail section is a `TrailLeg`. Quiz, discussion and reflection sections keep their questions
   in a `Lesson` of kind `QUESTIONS` (no video) and reuse the player server and the gradebook.
+- `src/lib/canvas/canvas.ts`: Canvas address check, embed code, record of a send, grade matching
+  (tested). `src/server/canvas.ts`: the Canvas connection (encrypted token), Send to Canvas and
+  Send grades. `src/app/dashboard/canvas-actions.ts`: its server actions.
+  `src/components/canvas/`: the UI. `e2e/support/fake-canvas.mjs`: stand-in Canvas for tests.
 - `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
 - `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/dashboard/lessons/[id]`
-  (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV
+  (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/canvas` (Canvas connection), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV
   export), `/copy/[token]` (colleague copy), `/l/[slug]` (learner lesson), `/t/[slug]` (learner
   Trail).
 - `src/components/ui/`: shadcn/ui components (base-nova style, Base UI primitives).
@@ -73,6 +77,9 @@ Data and safety
   must cascade on Learner delete.
 - Never log answers, tokens, magic links (outside local dev) or secrets. Prisma query logging stays off.
 - Encrypt stored secrets with `src/lib/crypto.ts`.
+- The Canvas token goes only to the origin approved by `canvasBaseUrl` and never to the browser.
+- Only `/l/*` and `/t/*` load inside a frame on another site (`next.config.ts`). Keep every
+  instructor page out of that exemption.
 - Every migration that creates a table must also run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`
   on the new table (Supabase exposes the public schema through its Data API).
 - Never send interaction configs (correct answers) to the browser. Grade on the server.

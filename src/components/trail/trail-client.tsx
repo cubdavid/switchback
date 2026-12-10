@@ -123,8 +123,11 @@ export function TrailJoin({ slug, learnerName }: { slug: string; learnerName: st
         )}
         {joined && !pending && !error && (
           <p role="alert" className={alertClass} data-testid="cookie-notice">
-            Your browser did not keep you signed in. This Trail needs cookies. Allow cookies for this site,
-            then start again.
+            Your browser did not keep you signed in. This Trail needs cookies. Allow cookies for this site, or{" "}
+            <a href={`/t/${slug}`} target="_blank" rel="noopener" className="underline underline-offset-4">
+              open the Trail in a new tab
+            </a>
+            , then start again.
           </p>
         )}
         <Button type="submit" className="self-start" disabled={pending}>

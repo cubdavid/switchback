@@ -9,8 +9,8 @@
 | 2   | Authoring editor: timeline with drag-to-place markers, interaction editors, rich text and LaTeX, trim, skip segments, clip stitching, preview, folders, copy and share. Also caption upload (.vtt, .srt) and transcript storage (moved up from Stage 9) | Done   |
 | 3   | Gradebook and analytics: grid, grading queue, comments, per-question stats, CSV exports including Canvas-import format                                                                                                                                  | Done   |
 | 4   | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score                                                                                                                          | Done   |
-| 5   | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token                                                                                       | Next   |
-| 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              |        |
+| 5   | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token                                                                                       | Done   |
+| 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              | Next   |
 | 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    |        |
 | 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 |        |
 | 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             |        |
@@ -57,6 +57,10 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-10 | Instructor sign-in on the deployed site uses Google | Owner choice. Free and needs no email server |
 | 2026-12-10 | Gradebook groups learners by email. The newest completed attempt is the grade of record | A new browser creates a new learner record. A retake resets the score (owner brief) |
 | 2026-12-10 | Question analytics are tables, with no charts | Accessible by default and no chart library |
+| 2026-12-10 | Send to Canvas asks graded or ungraded each time. Graded adds a no-submission assignment as the gradebook column | Owner choice. Some activities are ungraded |
+| 2026-12-10 | Grades reach Canvas by a Send grades button (owner's token, matched by email). The CSV stays as a backup | Owner choice. No admin help needed |
+| 2026-12-10 | Canvas calls go only to https hosts ending in instructure.com, plus hosts in `CANVAS_EXTRA_HOSTS` | The server holds a token. A strict address check blocks misuse |
+| 2026-12-10 | New Canvas items are unpublished unless the instructor ticks Publish | Safe default. The instructor reviews in Canvas first |
 
 ## Known platform limits to design around
 

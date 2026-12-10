@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
+export const FAKE_CANVAS_PORT = 4010;
+export const FAKE_CANVAS_TOKEN = "e2e-canvas-token-0001";
 export const MAGIC_LINK_FILE = ".tmp/e2e-magic-link.txt";
 export const E2E_INSTRUCTOR = "instructor@example.com";
 const TEST_DB =
@@ -27,12 +29,21 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL: `http://localhost:${PORT}`, trace: "off" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    // Applies migrations to the test database, reseeds the demo lesson, then serves the production build.
-    command: `npx prisma migrate deploy && npx tsx prisma/seed.ts && npx tsx prisma/seed-e2e.ts && npx next start -p ${PORT}`,
-    url: `http://localhost:${PORT}/api/health`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-    env,
-  },
+  webServer: [
+    {
+      // A stand-in Canvas for the "Send to Canvas" tests.
+      command: `node e2e/support/fake-canvas.mjs`,
+      url: `http://localhost:${FAKE_CANVAS_PORT}/_health`,
+      reuseExistingServer: false,
+      env: { FAKE_CANVAS_PORT: String(FAKE_CANVAS_PORT) },
+    },
+    {
+      // Applies migrations to the test database, reseeds the demo lesson, then serves the production build.
+      command: `npx prisma migrate deploy && npx tsx prisma/seed.ts && npx tsx prisma/seed-e2e.ts && npx next start -p ${PORT}`,
+      url: `http://localhost:${PORT}/api/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env,
+    },
+  ],
 });

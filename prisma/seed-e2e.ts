@@ -301,6 +301,51 @@ async function seedGrades(ownerId: string) {
   ]);
 }
 
+/** A lesson with finished and unfinished learners, for the "Send to Canvas" tests. */
+async function seedCanvas(ownerId: string) {
+  await db.canvasConnection.deleteMany({ where: { userId: ownerId } });
+  await db.canvasPush.deleteMany({ where: { userId: ownerId } });
+  await db.learner.deleteMany({ where: { email: { endsWith: "@canvas.test" } } });
+  const question = main.find((item) => item.type === "MULTIPLE_CHOICE")!;
+  await createLesson(ownerId, "e2e-canvas", "E2E Canvas lesson", {}, [
+    { durationSec: 10, items: [question] },
+  ]);
+  const lesson = await db.lesson.findUniqueOrThrow({
+    where: { shareSlug: "e2e-canvas" },
+    include: { interactions: true },
+  });
+  const learners: [string, string, boolean, number][] = [
+    ["Casey Canvas", "casey@canvas.test", true, 1],
+    ["Devon Canvas", "devon@canvas.test", true, 0],
+    ["Una Unmatched", "una@canvas.test", true, 1],
+    ["Will Waiting", "will@canvas.test", false, 1],
+  ];
+  for (const [name, email, completed, score] of learners) {
+    const learner = await db.learner.create({ data: { name, email } });
+    await db.attempt.create({
+      data: {
+        lessonId: lesson.id,
+        learnerId: learner.id,
+        status: completed ? "COMPLETED" : "IN_PROGRESS",
+        startedAt: new Date("2026-11-03T15:00:00Z"),
+        completedAt: completed ? new Date("2026-11-03T15:05:00Z") : null,
+        timeSpentSec: 300,
+        score,
+        maxScore: 1,
+        responses: {
+          create: [
+            {
+              interactionId: lesson.interactions[0].id,
+              answer: { choiceId: score ? "a" : "b" },
+              autoScore: score,
+            },
+          ],
+        },
+      },
+    });
+  }
+}
+
 async function run() {
   const email = (process.env.INSTRUCTOR_EMAILS ?? "instructor@example.com")
     .split(",")[0]
@@ -347,6 +392,7 @@ async function run() {
     data: { ownerId: owner.id, title: "E2E draft", status: "DRAFT", shareSlug: "e2e-draft" },
   });
   await seedGrades(owner.id);
+  await seedCanvas(owner.id);
   await seedTrail(owner.id);
   console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft, /l/e2e-grades, /t/e2e-trail");
 }

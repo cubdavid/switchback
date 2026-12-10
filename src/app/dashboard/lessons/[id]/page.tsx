@@ -7,7 +7,9 @@ import { currentInstructor } from "@/auth";
 import { LessonEditor } from "@/components/editor/lesson-editor";
 import { QuestionSetEditor } from "@/components/editor/question-set-editor";
 import { SiteHeader } from "@/components/site-header";
+import { getCanvasStatus, listSends } from "@/server/canvas";
 import { getEditorLesson } from "@/server/editor";
+import { getGradebook } from "@/server/gradebook";
 
 export const metadata: Metadata = { title: "Edit lesson" };
 
@@ -17,6 +19,13 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
   if (!instructor) redirect("/signin");
   const lesson = await getEditorLesson(instructor, id);
   if (!lesson) notFound();
+  const video = lesson.kind === "VIDEO";
+  const [status, sends, book] = await Promise.all([
+    getCanvasStatus(instructor),
+    video ? listSends(instructor, "lesson", id) : [],
+    video ? getGradebook(instructor, id) : null,
+  ]);
+  const canvas = { connected: status !== null, sends, points: book?.maxScore ?? 0 };
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
@@ -28,7 +37,12 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
       {lesson.kind === "QUESTIONS" ? (
         <QuestionSetEditor initial={lesson} />
       ) : (
-        <LessonEditor initial={lesson} fakePlayer={fakePlayer} origin={`${proto}://${host}`} />
+        <LessonEditor
+          initial={lesson}
+          fakePlayer={fakePlayer}
+          origin={`${proto}://${host}`}
+          canvas={canvas}
+        />
       )}
     </main>
   );

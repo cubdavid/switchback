@@ -6,6 +6,19 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Caption files (up to 2 MB) travel through a server action.
   experimental: { serverActions: { bodySizeLimit: "3mb" } },
+  // Learner pages (/l and /t) load inside a Canvas page. Every other page refuses to load in a
+  // frame on another site, which blocks clickjacking of the dashboard.
+  async headers() {
+    return [
+      {
+        source: "/((?!l/|t/).*)",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

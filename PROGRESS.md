@@ -200,6 +200,43 @@ Trail rules worth knowing:
 - Locking hides a locked section's content and questions. A video lesson that is also shared
   by its own link stays reachable by that link.
 
+### Stage 5: Canvas without admin help
+
+- Canvas connection (`/dashboard/canvas`, linked from the dashboard header). The instructor pastes
+  a personal Canvas access token. Switchback checks the token with Canvas, stores the token
+  encrypted and never shows the token again. Disconnect deletes the token.
+- Send to Canvas, in the Share tab of a lesson and in the Trail editor. Pick a course, an optional
+  module, graded or ungraded (asked every time) and publish now or later. Switchback creates a
+  Canvas page with the activity embedded. Graded also creates a no-submission assignment worth the
+  activity's points. Each send is listed with links to the Canvas page and the gradebook column.
+- Send grades to Canvas, on the lesson grades screen, the Trail grades screen and beside each
+  graded send. Scores go to the gradebook column for learners whose email matches a Canvas
+  student (email or login name). Unfinished work and work waiting on a manual grade are held
+  back. Unmatched learners are listed for hand entry. The column's points follow the activity.
+- Embed code now exists for Trails too. Embed code includes a plain "open in a new tab" link.
+- Only learner pages (`/l/*`, `/t/*`) load inside a frame on another site. Every other page
+  sends `frame-ancestors 'self'`.
+- The Trail join form offers a new-tab link when the browser blocks the cookie.
+- Logic in `src/lib/canvas/canvas.ts` (tested). Server in `src/server/canvas.ts`.
+- No migration. `CanvasConnection` and `CanvasPush` existed since Stage 0.
+- 166 unit tests and 26 end-to-end tests. The Canvas tests run against a stand-in Canvas server
+  (`e2e/support/fake-canvas.mjs`).
+
+Canvas rules worth knowing:
+
+- Canvas grades only a published assignment. Publish the column in Canvas before Send grades.
+- Send grades overwrites the Canvas score with the Switchback score for matched learners.
+- Removing a record in Switchback changes nothing in Canvas.
+- A school with its own Canvas domain needs the host in `CANVAS_EXTRA_HOSTS`.
+
+Open items from Stage 5:
+
+- Real Canvas is unreachable from the cloud session and CI. The owner must test against
+  usu.instructure.com: connect, send, embed in each browser (Chrome, Safari, Firefox), send grades.
+- A Trail inside a Canvas frame depends on a partitioned cookie. Where the cookie is blocked,
+  the learner opens the Trail in a new tab.
+- The embed has a fixed height (760 for a lesson, 900 for a Trail). No auto-resize.
+
 Open items from Stage 4:
 
 - The Trail page reads the learner from the cookie only. A browser that blocks the cookie
@@ -219,8 +256,8 @@ Open items from Stage 4:
 
 ## Next
 
-Stage 5, Canvas without admin help (share links, iframe embed code, embed testing in a Canvas
-page, Canvas CSV grade import, "Send to Canvas" with a personal access token).
+Stage 6, SCORM 1.2 export of a quiz lesson or Trail (thin online wrapper, click-by-click upload
+steps for Canvas).
 
 ## How to run
 

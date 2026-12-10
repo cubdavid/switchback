@@ -6,7 +6,8 @@ import "katex/dist/katex.min.css";
 import { currentInstructor } from "@/auth";
 import { SiteHeader } from "@/components/site-header";
 import { TrailEditor } from "@/components/trail/trail-editor";
-import { getEditorTrail } from "@/server/trails";
+import { getCanvasStatus, listSends } from "@/server/canvas";
+import { getEditorTrail, getTrailGrades } from "@/server/trails";
 
 export const metadata: Metadata = { title: "Edit Trail" };
 
@@ -16,13 +17,19 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
   if (!instructor) redirect("/signin");
   const trail = await getEditorTrail(instructor, id);
   if (!trail) notFound();
+  const [status, sends, grades] = await Promise.all([
+    getCanvasStatus(instructor),
+    listSends(instructor, "trail", id),
+    getTrailGrades(instructor, id),
+  ]);
+  const canvas = { connected: status !== null, sends, points: grades?.maxScore ?? 0 };
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
 
   return (
     <main id="main" className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6">
-      <TrailEditor initial={trail} origin={`${proto}://${host}`} />
+      <TrailEditor initial={trail} origin={`${proto}://${host}`} canvas={canvas} />
     </main>
   );
 }

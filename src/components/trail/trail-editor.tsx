@@ -11,11 +11,13 @@ import {
   saveTrail,
   setTrailStatus,
 } from "@/app/dashboard/trail-actions";
+import { type CanvasInfo, SendToCanvas } from "@/components/canvas/send-to-canvas";
 import { RichTextEditor } from "@/components/editor/rich-text-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { embedCode } from "@/lib/canvas/canvas";
 import { LEG_LABELS, LEG_TYPES, type LegTypeName, QUESTION_LEGS } from "@/lib/trail/schema";
 import type { EditorLeg, EditorTrail, TrailResult } from "@/lib/trail/types";
 
@@ -37,7 +39,15 @@ function legNote(leg: EditorLeg): string {
   return leg.lesson.questionCount === 0 ? "No questions yet" : `${count} · ${points}`;
 }
 
-export function TrailEditor({ initial, origin }: { initial: EditorTrail; origin: string }) {
+export function TrailEditor({
+  initial,
+  origin,
+  canvas,
+}: {
+  initial: EditorTrail;
+  origin: string;
+  canvas: CanvasInfo;
+}) {
   const id = useId();
   const [trail, setTrail] = useState(initial);
   // Coming back from the question editor or a lesson: take the fresh data from the server.
@@ -408,7 +418,33 @@ export function TrailEditor({ initial, origin }: { initial: EditorTrail; origin:
                 </Button>
               </div>
             </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${id}-embed`}>Embed code for a Canvas page</Label>
+              <textarea
+                id={`${id}-embed`}
+                readOnly
+                rows={5}
+                className="rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                value={embedCode(link, trail.title, 900)}
+                onFocus={(e) => e.target.select()}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="self-start"
+                onClick={() =>
+                  navigator.clipboard
+                    .writeText(embedCode(link, trail.title, 900))
+                    .then(() => say("Embed code copied."))
+                    .catch(() => say("Copy did not work. Select the embed code and copy by hand."))
+                }
+              >
+                Copy embed code
+              </Button>
+            </div>
           </section>
+
+          <SendToCanvas kind="trail" targetId={trail.id} published={published} canvas={canvas} />
         </div>
 
         <section aria-label="Section details" className="flex flex-col gap-4">

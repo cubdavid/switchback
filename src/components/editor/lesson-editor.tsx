@@ -31,6 +31,7 @@ import { formatTimestamp } from "@/lib/time";
 import { ClipPanel } from "./clip-panel";
 import { InteractionForm } from "./interaction-form";
 import { SettingsPanel } from "./settings-panel";
+import type { CanvasInfo } from "@/components/canvas/send-to-canvas";
 import { SharePanel } from "./share-panel";
 import { Timeline } from "./timeline";
 
@@ -46,9 +47,9 @@ const selectClass =
   "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const UNSAVED = "You have unsaved changes to this interaction. Discard them?";
 
-type Props = { initial: EditorLesson; fakePlayer: boolean; origin: string };
+type Props = { initial: EditorLesson; fakePlayer: boolean; origin: string; canvas: CanvasInfo };
 
-export function LessonEditor({ initial, fakePlayer, origin }: Props) {
+export function LessonEditor({ initial, fakePlayer, origin, canvas }: Props) {
   const [lesson, setLesson] = useState(initial);
   const [section, setSection] = useState<Section>("build");
   const [clipId, setClipId] = useState(initial.clips[0]?.id ?? "");
@@ -330,6 +331,7 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
         <SharePanel
           lesson={lesson}
           origin={origin}
+          canvas={canvas}
           busy={pending}
           onStatus={(status) =>
             run(
