@@ -7,9 +7,14 @@ import {
   jumpSchema,
   parseInteractionConfig,
 } from "../src/lib/interactions/schema";
+import { poolerSafeUrl } from "../src/lib/db-url";
 import { parseLessonSettings } from "../src/lib/lesson/settings";
 
-const db = new PrismaClient();
+// The session connection (DIRECT_URL) when there is one: Supabase's transaction pooler rejects
+// prepared statements unless the URL carries pgbouncer=true.
+const db = new PrismaClient({
+  datasourceUrl: process.env.DIRECT_URL || poolerSafeUrl(process.env.DATABASE_URL),
+});
 
 // Refuse to touch anything other than a local database unless told otherwise.
 const host = new URL(process.env.DATABASE_URL ?? "").hostname;
