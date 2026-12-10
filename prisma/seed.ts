@@ -1,7 +1,13 @@
 // Seeds one demo instructor, folder and lesson with all eight interaction types.
 // Safe to re-run: the demo lesson is replaced each time.
 import { PrismaClient, type InteractionType, type Prisma } from "@prisma/client";
-import { DEFAULT_POINTS, parseInteractionConfig } from "../src/lib/interactions/schema";
+import {
+  DEFAULT_POINTS,
+  feedbackSchema,
+  jumpSchema,
+  parseInteractionConfig,
+} from "../src/lib/interactions/schema";
+import { parseLessonSettings } from "../src/lib/lesson/settings";
 
 const db = new PrismaClient();
 
@@ -139,9 +145,21 @@ async function main() {
     create: { email, name: "Demo Instructor" },
   });
 
-  await db.lesson.deleteMany({ where: { shareSlug: "demo" } });
-  await db.folder.deleteMany({ where: { ownerId: owner.id, name: "Demo" } });
-  const folder = await db.folder.create({ data: { ownerId: owner.id, name: "Demo" } });
+  // Replace only this owner's demo content, and never when learners have worked on it.
+  const existing = await db.lesson.findUnique({
+    where: { shareSlug: "demo" },
+    select: { id: true, ownerId: true, _count: { select: { attempts: true } } },
+  });
+  if (existing && existing.ownerId !== owner.id) {
+    throw new Error('The share slug "demo" belongs to another instructor. Nothing changed.');
+  }
+  if (existing && existing._count.attempts > 0 && process.env.SEED_FORCE !== "1") {
+    throw new Error("The demo lesson has learner attempts. Set SEED_FORCE=1 to replace the lesson.");
+  }
+  if (existing) await db.lesson.delete({ where: { id: existing.id } });
+  const folder =
+    (await db.folder.findFirst({ where: { ownerId: owner.id, name: "Demo", parentId: null } })) ??
+    (await db.folder.create({ data: { ownerId: owner.id, name: "Demo" } }));
 
   const lesson = await db.lesson.create({
     data: {
@@ -153,7 +171,7 @@ async function main() {
       mode: "BOTH",
       status: "PUBLISHED",
       shareSlug: "demo",
-      settings: { allowSkipAhead: false, allowSpeedChange: true, allowRetakes: true },
+      settings: parseLessonSettings({ allowSkipAhead: false, allowSpeedChange: true, allowRetakes: true }),
       clips: {
         create: { position: 0, title: "A Year in the Life of Earth's CO2 (NASA Goddard)", ...DEMO_VIDEO },
       },
@@ -162,7 +180,8 @@ async function main() {
   });
 
   for (const item of interactions) {
-    parseInteractionConfig(item.type, item.config); // fail loudly on an invalid seed
+    // Validate every JSON column on write. An invalid seed fails loudly.
+    const config = parseInteractionConfig(item.type, item.config);
     await db.interaction.create({
       data: {
         lessonId: lesson.id,
@@ -170,11 +189,11 @@ async function main() {
         timeSec: item.timeSec,
         type: item.type,
         prompt: item.prompt,
-        config: item.config,
+        config,
         points: DEFAULT_POINTS[item.type],
         maxAttempts: item.maxAttempts === undefined ? 1 : item.maxAttempts,
-        feedback: item.feedback,
-        jump: item.jump,
+        feedback: item.feedback && feedbackSchema.parse(item.feedback),
+        jump: item.jump && jumpSchema.parse(item.jump),
       },
     });
   }

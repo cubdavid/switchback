@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
-import { signIn, signOut } from "@/auth";
+import { googleEnabled, signIn, signOut } from "@/auth";
 import { isAllowedInstructor } from "@/lib/instructors";
 
 export async function signInWithEmail(formData: FormData) {
@@ -21,7 +21,13 @@ export async function signInWithEmail(formData: FormData) {
 }
 
 export async function signInWithGoogle() {
-  await signIn("google", { redirectTo: "/dashboard" });
+  if (!googleEnabled) redirect("/signin");
+  try {
+    await signIn("google", { redirectTo: "/dashboard" });
+  } catch (error) {
+    if (error instanceof AuthError) redirect(`/signin?error=${error.type}`);
+    throw error; // Next.js redirect
+  }
 }
 
 export async function signOutAction() {

@@ -12,7 +12,9 @@ Stage 0, plan and scaffold:
 - AES-256-GCM helper for stored secrets.
 - Pages: home, sign in, dashboard (folders and lessons, read-only), lesson preview at `/l/[slug]`.
 - Seeded demo lesson at `/l/demo` with all eight interaction types.
-- 16 unit tests (Vitest), 5 end-to-end tests (Playwright), GitHub Actions CI.
+- 21 unit tests (Vitest), 5 end-to-end tests (Playwright), GitHub Actions CI.
+- Fresh-eyes review done. Fixes applied in the second Stage 0 commit (auth hardening, schema
+  changes for LTI attempts and soft delete, stricter validation, accessibility).
 
 ## Next
 
@@ -48,3 +50,17 @@ Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm r
   Stage 11. Google sign-in needs OAuth credentials from the owner.
 - The lesson page is a preview (plain embed plus a list of interactions). The player is Stage 1.
 - `npm audit` reports advisories in dev dependencies. Review in Stage 11.
+
+Deferred from the Stage 0 review:
+- Magic links are consumed by one GET. University mail scanners (for example Microsoft Safe Links)
+  open links ahead of the reader and burn the token. Add a confirm page with a button before
+  production use (Stage 11 at the latest, sooner if sign-in emails go to a USU inbox).
+- The sign-in form tells a visitor whether an email is on the instructor list and has no rate
+  limit. Add throttling in Stage 11.
+- Scores are `Float`. Round in one place (the grading module, Stage 1) to two decimals.
+- "Exactly one of" rules (`DiscussionPost` author, `LtiResourceLink` target) and attempt number
+  uniqueness are enforced in code, not by database constraints.
+- Share-link learners need a resume token column on `Learner` (Stage 1, additive).
+- Trail quiz and reflection legs need a queryable answers table (Stage 4).
+- An interaction's clip must belong to the same lesson. Check in the editor (Stage 2), along with
+  jump targets pointing at real clips.

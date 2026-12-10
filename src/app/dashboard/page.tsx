@@ -63,10 +63,14 @@ async function Dashboard() {
     db.folder.findMany({
       where: { ownerId: instructor.id },
       orderBy: [{ position: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, lessons: { orderBy: { title: "asc" }, select } },
+      select: {
+        id: true,
+        name: true,
+        lessons: { where: { archivedAt: null }, orderBy: { title: "asc" }, select },
+      },
     }),
     db.lesson.findMany({
-      where: { ownerId: instructor.id, folderId: null },
+      where: { ownerId: instructor.id, folderId: null, archivedAt: null },
       orderBy: { title: "asc" },
       select,
     }),
@@ -75,15 +79,8 @@ async function Dashboard() {
 
   return (
     <>
-      <SiteHeader>
-        <span className="hidden text-muted-foreground sm:inline">{instructor.email}</span>
-        <form action={signOutAction}>
-          <Button type="submit" variant="outline" size="sm">
-            Sign out
-          </Button>
-        </form>
-      </SiteHeader>
       <main id="main" className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-4 py-10">
+        <p className="text-sm text-muted-foreground">Signed in as {instructor.email}</p>
         <h1 className="text-3xl font-semibold tracking-tight">Your lessons</h1>
         {empty && (
           <p className="text-muted-foreground">
@@ -118,8 +115,23 @@ async function Dashboard() {
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<p className="p-8 text-muted-foreground">Loading your lessons…</p>}>
-      <Dashboard />
-    </Suspense>
+    <>
+      <SiteHeader>
+        <form action={signOutAction}>
+          <Button type="submit" variant="outline" size="sm">
+            Sign out
+          </Button>
+        </form>
+      </SiteHeader>
+      <Suspense
+        fallback={
+          <main id="main" className="p-8 text-muted-foreground">
+            <p role="status">Loading your lessons…</p>
+          </main>
+        }
+      >
+        <Dashboard />
+      </Suspense>
+    </>
   );
 }

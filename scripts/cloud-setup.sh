@@ -20,6 +20,7 @@ if [ ! -f .env ]; then
   secret() { node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"; }
   sed -e "s|^AUTH_SECRET=\"\"|AUTH_SECRET=\"$(secret)\"|" \
       -e "s|^ENCRYPTION_KEY=\"\"|ENCRYPTION_KEY=\"$(secret)\"|" .env.example > .env
+  chmod 600 .env
 fi
 
 npx prisma migrate deploy && npx tsx prisma/seed.ts

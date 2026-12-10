@@ -27,8 +27,12 @@ export function decryptSecret(payload: string, rawKey?: string): string {
   if (version !== "v1" || !iv || !tag || ciphertext === undefined) {
     throw new Error("Unrecognized secret format");
   }
-  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
-  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  const ivBytes = Buffer.from(iv, "base64url");
+  const tagBytes = Buffer.from(tag, "base64url");
+  // Pin lengths: Node otherwise accepts truncated tags, which weakens authentication.
+  if (ivBytes.length !== 12 || tagBytes.length !== 16) throw new Error("Unrecognized secret format");
+  const decipher = createDecipheriv("aes-256-gcm", key, ivBytes, { authTagLength: 16 });
+  decipher.setAuthTag(tagBytes);
   return Buffer.concat([decipher.update(Buffer.from(ciphertext, "base64url")), decipher.final()]).toString(
     "utf8",
   );

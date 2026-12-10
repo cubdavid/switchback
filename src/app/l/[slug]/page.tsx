@@ -25,6 +25,7 @@ async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
       title: true,
       description: true,
       status: true,
+      archivedAt: true,
       ownerId: true,
       clips: {
         orderBy: { position: "asc" },
@@ -32,12 +33,13 @@ async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
       },
       // Stage 0 preview lists type and time only. Answers and configs stay on the server.
       interactions: {
+        where: { archivedAt: null },
         orderBy: [{ clip: { position: "asc" } }, { timeSec: "asc" }, { position: "asc" }],
         select: { id: true, type: true, timeSec: true, points: true },
       },
     },
   });
-  if (!lesson) notFound();
+  if (!lesson || lesson.archivedAt) notFound();
   if (lesson.status !== "PUBLISHED") {
     // Drafts are visible to their owner only.
     const instructor = await currentInstructor();
@@ -51,6 +53,8 @@ async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
       className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-4 py-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
     >
       <div className="flex flex-col gap-4">
+        {/* React hoists <title> into the head. Rendered only after the draft check above. */}
+        <title>{`${lesson.title} | Switchback`}</title>
         <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
         {lesson.description && <p className="text-muted-foreground">{lesson.description}</p>}
         {clip ? (
@@ -80,11 +84,17 @@ async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
             <li key={interaction.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
               <span className="flex items-center gap-3">
                 <span className="font-mono text-muted-foreground tabular-nums">
+                  <span className="sr-only">At </span>
                   {formatTimestamp(interaction.timeSec)}
                 </span>
                 {INTERACTION_LABELS[interaction.type]}
               </span>
-              {interaction.points > 0 && <Badge variant="secondary">{interaction.points} pt</Badge>}
+              {interaction.points > 0 && (
+                <Badge variant="secondary">
+                  {interaction.points} <span aria-hidden="true">pt</span>
+                  <span className="sr-only">{interaction.points === 1 ? "point" : "points"}</span>
+                </Badge>
+              )}
             </li>
           ))}
         </ol>
@@ -97,7 +107,13 @@ export default function LessonPage({ params }: PageProps<"/l/[slug]">) {
   return (
     <>
       <SiteHeader />
-      <Suspense fallback={<p className="p-8 text-muted-foreground">Loading lesson…</p>}>
+      <Suspense
+        fallback={
+          <main id="main" className="p-8 text-muted-foreground">
+            <p role="status">Loading lesson…</p>
+          </main>
+        }
+      >
         <Lesson params={params} />
       </Suspense>
     </>

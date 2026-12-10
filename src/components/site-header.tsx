@@ -8,9 +8,11 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
         <Link href="/" aria-label="Switchback home" className="rounded-sm">
           <Logo />
         </Link>
-        <nav aria-label="Account" className="flex items-center gap-3 text-sm">
-          {children}
-        </nav>
+        {children && (
+          <nav aria-label="Account" className="flex items-center gap-3 text-sm">
+            {children}
+          </nav>
+        )}
       </div>
     </header>
   );

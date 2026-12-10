@@ -80,6 +80,11 @@ const checkAll = z
   .refine((c) => uniqueIds(c.choices), "Choice IDs must be unique")
   .refine((c) => c.choices.some((x) => x.correct), "Mark at least one correct choice");
 
+/** Lists the {{id}} placeholders in fill-in-the-blank text, in order. */
+export function blankPlaceholders(text: string): string[] {
+  return [...text.matchAll(/\{\{([^{}]*)\}\}/g)].map((m) => m[1]);
+}
+
 const fillBlank = z
   .object({
     /** Text with {{blankId}} placeholders */
@@ -87,8 +92,8 @@ const fillBlank = z
     blanks: z
       .array(
         z.object({
-          id: z.string().min(1),
-          accepted: z.array(z.string().min(1)).min(1),
+          id: z.string().regex(/^[A-Za-z0-9_-]+$/, "Blank IDs use letters, numbers, - and _"),
+          accepted: z.array(z.string().trim().min(1)).min(1),
           caseSensitive: z.boolean().default(false),
         }),
       )
@@ -96,10 +101,15 @@ const fillBlank = z
     partialCredit: z.boolean().default(true),
   })
   .refine((c) => uniqueIds(c.blanks), "Blank IDs must be unique")
-  .refine(
-    (c) => c.blanks.every((b) => c.text.includes(`{{${b.id}}}`)),
-    "Every blank needs a {{id}} placeholder in the text",
-  );
+  .refine((c) => {
+    const placeholders = blankPlaceholders(c.text);
+    const ids = c.blanks.map((b) => b.id);
+    return (
+      placeholders.length === ids.length &&
+      new Set(placeholders).size === placeholders.length &&
+      ids.every((id) => placeholders.includes(id))
+    );
+  }, "Each blank needs exactly one {{id}} placeholder and each placeholder needs a blank");
 
 const freeResponse = z.object({ rubric: z.string().optional() });
 
@@ -117,11 +127,32 @@ const poll = z
 const discussion = z.object({ postBeforeSeeingReplies: z.boolean().default(false) });
 
 const reflectivePause = z
-  .object({ imageUrl: z.url().optional(), imageAlt: z.string().optional() })
+  .object({ imageUrl: z.url({ protocol: /^https$/ }).optional(), imageAlt: z.string().optional() })
   .refine((c) => !c.imageUrl || c.imageAlt !== undefined, "Images need alt text (empty for decorative)");
 
+/** Public https pages only: no credentials in the URL, no localhost, no bare IP addresses. */
+export function isPublicHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      host !== "localhost" &&
+      !host.endsWith(".localhost") &&
+      !host.endsWith(".local") &&
+      !host.startsWith("[") &&
+      !/^[\d.]+$/.test(host) &&
+      host.includes(".")
+    );
+  } catch {
+    return false;
+  }
+}
+
 const webEmbed = z.object({
-  url: z.url({ protocol: /^https$/ }),
+  url: z.url({ protocol: /^https$/ }).refine(isPublicHttpsUrl, "Use a public https address"),
   title: z.string().min(1),
 });
 
@@ -147,4 +178,6 @@ export function parseInteractionConfig<T extends InteractionTypeName>(
 }
 
 /** maxAttempts: 1 to 10, or null for unlimited. */
+export const pointsSchema = z.number().min(0).max(1000);
+
 export const maxAttemptsSchema = z.number().int().min(1).max(10).nullable();

@@ -29,6 +29,7 @@ model User {
   trails           Trail[]
   canvasConnection CanvasConnection?
   canvasPushes     CanvasPush[]
+  discussionPosts  DiscussionPost[]
 }
 
 model Account {
@@ -114,6 +115,8 @@ model Lesson {
   /// Secret for the "share a copy with a colleague" link
   copyToken   String?       @unique
   dueAt       DateTime?
+  /// Soft delete. Editors archive instead of deleting so learner work survives.
+  archivedAt  DateTime?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -154,7 +157,8 @@ model Clip {
   interactions  Interaction[]
   captionTracks CaptionTrack[]
 
-  @@unique([lessonId, position])
+  // Not unique: reordering swaps positions inside one transaction.
+  @@index([lessonId, position])
 }
 
 enum InteractionType {
@@ -188,6 +192,8 @@ model Interaction {
   feedback    Json?
   /// Jump rules, validated by src/lib/interactions/schema.ts
   jump        Json?
+  /// Soft delete. Archived interactions are hidden from the player but keep their responses.
+  archivedAt  DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -223,7 +229,7 @@ model Learner {
   ltiUserId     String?
   createdAt     DateTime @default(now())
 
-  ltiPlatform   LtiPlatform?     @relation(fields: [ltiPlatformId], references: [id], onDelete: SetNull)
+  ltiPlatform   LtiPlatform?     @relation(fields: [ltiPlatformId], references: [id], onDelete: Restrict)
   attempts      Attempt[]
   posts         DiscussionPost[]
   trailAttempts TrailAttempt[]
@@ -255,12 +261,19 @@ model Attempt {
   furthestSec  Float         @default(0)
   score        Float?
   maxScore     Float?
+  /// Set when the attempt started from an LTI launch. Tells grade passback which Canvas
+  /// assignment the attempt belongs to. Attempt numbers count per (lesson, learner, link).
+  resourceLinkId String?
 
-  lesson    Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  learner   Learner    @relation(fields: [learnerId], references: [id], onDelete: Cascade)
-  responses Response[]
+  lesson       Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  learner      Learner          @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  resourceLink LtiResourceLink? @relation(fields: [resourceLinkId], references: [id], onDelete: SetNull)
+  responses    Response[]
+  gradeSyncs   GradeSync[]
 
-  @@unique([lessonId, learnerId, number])
+  // Uniqueness of (lesson, learner, resourceLink, number) is enforced in code inside a
+  // transaction, because Postgres treats NULL resourceLinkId values as distinct.
+  @@index([lessonId, learnerId, resourceLinkId, number])
   @@index([learnerId])
 }
 
@@ -288,7 +301,7 @@ model Response {
 model DiscussionPost {
   id            String   @id @default(cuid())
   interactionId String
-  /// Exactly one of learnerId or instructorId is set
+  /// Exactly one of learnerId or instructorId is set (enforced in code)
   learnerId     String?
   instructorId  String?
   parentId      String?
@@ -298,7 +311,9 @@ model DiscussionPost {
 
   interaction Interaction      @relation(fields: [interactionId], references: [id], onDelete: Cascade)
   learner     Learner?         @relation(fields: [learnerId], references: [id], onDelete: Cascade)
-  parent      DiscussionPost?  @relation("Thread", fields: [parentId], references: [id], onDelete: Cascade)
+  instructor  User?            @relation(fields: [instructorId], references: [id], onDelete: SetNull)
+  // SetNull: deleting one learner's post must not delete classmates' replies.
+  parent      DiscussionPost?  @relation("Thread", fields: [parentId], references: [id], onDelete: SetNull)
   replies     DiscussionPost[] @relation("Thread")
 
   @@index([interactionId])
@@ -353,7 +368,8 @@ model TrailLeg {
   trail  Trail   @relation(fields: [trailId], references: [id], onDelete: Cascade)
   lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
 
-  @@unique([trailId, position])
+  // Not unique: reordering swaps positions inside one transaction.
+  @@index([trailId, position])
 }
 
 model TrailAttempt {
@@ -366,11 +382,14 @@ model TrailAttempt {
   maxScore    Float?
   startedAt   DateTime  @default(now())
   completedAt DateTime?
+  /// Set when started from an LTI launch (see Attempt.resourceLinkId)
+  resourceLinkId String?
 
-  trail   Trail   @relation(fields: [trailId], references: [id], onDelete: Cascade)
-  learner Learner @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  trail        Trail            @relation(fields: [trailId], references: [id], onDelete: Cascade)
+  learner      Learner          @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  resourceLink LtiResourceLink? @relation(fields: [resourceLinkId], references: [id], onDelete: SetNull)
 
-  @@unique([trailId, learnerId])
+  @@index([trailId, learnerId, resourceLinkId])
 }
 
 // ---------- Canvas REST ("Send to Canvas") ----------
@@ -443,8 +462,10 @@ model LtiResourceLink {
 
   platform   LtiPlatform @relation(fields: [platformId], references: [id], onDelete: Cascade)
   lesson     Lesson?     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  trail      Trail?      @relation(fields: [trailId], references: [id], onDelete: Cascade)
-  gradeSyncs GradeSync[]
+  trail         Trail?         @relation(fields: [trailId], references: [id], onDelete: Cascade)
+  gradeSyncs    GradeSync[]
+  attempts      Attempt[]
+  trailAttempts TrailAttempt[]
 
   @@unique([platformId, resourceLinkId])
 }
@@ -460,6 +481,7 @@ model GradeSync {
   id             String   @id @default(cuid())
   resourceLinkId String
   learnerId      String
+  attemptId      String?
   score          Float
   maxScore       Float
   status         String
@@ -468,6 +490,7 @@ model GradeSync {
 
   resourceLink LtiResourceLink @relation(fields: [resourceLinkId], references: [id], onDelete: Cascade)
   learner      Learner         @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  attempt      Attempt?        @relation(fields: [attemptId], references: [id], onDelete: SetNull)
 
   @@index([resourceLinkId, learnerId])
 }

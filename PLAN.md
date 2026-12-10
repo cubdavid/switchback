@@ -54,6 +54,10 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-10 | E2E setup uses `prisma migrate deploy`, never `migrate reset` | Non-destructive. Prisma blocks reset for AI agents |
 | 2026-12-10 | Placeholder alpenglow palette (rose primary, slate text, warm background) in `src/app/globals.css` | Owner asked for Alpenglow colors. Exact brand hex codes still needed |
 
+| 2026-12-10 | Lessons and interactions are archived (`archivedAt`), not deleted, once learners have worked on them | A delete would cascade and erase graded answers |
+| 2026-12-10 | `Attempt` and `TrailAttempt` carry an optional `resourceLinkId` | The same learner may meet the same lesson in two Canvas assignments or courses. Grade passback needs to know which |
+| 2026-12-10 | Google sign-in links to an existing account by email, only when Google reports the email verified | The allowlist gates every sign-in |
+
 ## Known platform limits to design around
 
 - Canvas pages support only "view" and "mark done" module requirements. "Score at least X" needs
