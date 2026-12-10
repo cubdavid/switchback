@@ -1,0 +1,473 @@
+// Switchback data model. See PLAN.md for the reasoning behind each table.
+// FERPA: learner tables hold only name, email, LMS user ID, answers and scores.
+// Every learner-owned row cascades when the Learner is deleted.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------- Instructors (Auth.js) ----------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+
+  accounts         Account[]
+  sessions         Session[]
+  folders          Folder[]
+  lessons          Lesson[]
+  trails           Trail[]
+  canvasConnection CanvasConnection?
+  canvasPushes     CanvasPush[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// ---------- Content ----------
+
+model Folder {
+  id        String   @id @default(cuid())
+  ownerId   String
+  parentId  String?
+  name      String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  owner    User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children Folder[] @relation("FolderTree")
+  lessons  Lesson[]
+  trails   Trail[]
+
+  @@index([ownerId])
+}
+
+enum LessonMode {
+  QUIZ
+  DISCUSSION
+  BOTH
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model Lesson {
+  id          String        @id @default(cuid())
+  ownerId     String
+  folderId    String?
+  title       String
+  description String?
+  mode        LessonMode    @default(QUIZ)
+  status      PublishStatus @default(DRAFT)
+  /// LessonSettings, validated by src/lib/lesson/settings.ts
+  settings    Json          @default("{}")
+  /// Public share link: /l/{shareSlug}
+  shareSlug   String        @unique
+  /// Secret for the "share a copy with a colleague" link
+  copyToken   String?       @unique
+  dueAt       DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  owner         User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  folder        Folder?           @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  clips         Clip[]
+  interactions  Interaction[]
+  attempts      Attempt[]
+  trailLegs     TrailLeg[]
+  resourceLinks LtiResourceLink[]
+
+  @@index([ownerId])
+  @@index([folderId])
+}
+
+enum VideoProvider {
+  YOUTUBE
+  VIMEO
+}
+
+/// One video segment of a lesson. Several clips stitch into one lesson.
+model Clip {
+  id           String        @id @default(cuid())
+  lessonId     String
+  position     Int
+  provider     VideoProvider
+  /// Provider video ID, for example a YouTube ID
+  videoRef     String
+  title        String?
+  durationSec  Float?
+  /// Trim
+  startSec     Float         @default(0)
+  endSec       Float?
+  /// Array of { startSec, endSec } ranges skipped during playback
+  skipSegments Json          @default("[]")
+
+  lesson        Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  interactions  Interaction[]
+  captionTracks CaptionTrack[]
+
+  @@unique([lessonId, position])
+}
+
+enum InteractionType {
+  MULTIPLE_CHOICE
+  CHECK_ALL
+  FILL_BLANK
+  FREE_RESPONSE
+  POLL
+  DISCUSSION
+  REFLECTIVE_PAUSE
+  WEB_EMBED
+}
+
+model Interaction {
+  id          String          @id @default(cuid())
+  lessonId    String
+  clipId      String
+  /// Seconds from the start of the source video (not the trimmed clip)
+  timeSec     Float
+  /// Order among interactions sharing a timestamp
+  position    Int             @default(0)
+  type        InteractionType
+  /// Rich text HTML (sanitized on write). LaTeX lives inside as $...$
+  prompt      String
+  /// Type-specific config, validated by src/lib/interactions/schema.ts
+  config      Json            @default("{}")
+  points      Float           @default(1)
+  /// null means unlimited
+  maxAttempts Int?            @default(1)
+  /// { correct?, incorrect?, general? } rich text
+  feedback    Json?
+  /// Jump rules, validated by src/lib/interactions/schema.ts
+  jump        Json?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  lesson    Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  clip      Clip             @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  responses Response[]
+  posts     DiscussionPost[]
+
+  @@index([lessonId])
+  @@index([clipId, timeSec])
+}
+
+model CaptionTrack {
+  id       String @id @default(cuid())
+  clipId   String
+  language String @default("en")
+  label    String @default("English")
+  /// Array of { startSec, endSec, text }
+  cues     Json
+
+  clip Clip @relation(fields: [clipId], references: [id], onDelete: Cascade)
+
+  @@index([clipId])
+}
+
+// ---------- Learners and their work ----------
+
+model Learner {
+  id            String   @id @default(cuid())
+  name          String
+  email         String?
+  ltiPlatformId String?
+  ltiUserId     String?
+  createdAt     DateTime @default(now())
+
+  ltiPlatform   LtiPlatform?     @relation(fields: [ltiPlatformId], references: [id], onDelete: SetNull)
+  attempts      Attempt[]
+  posts         DiscussionPost[]
+  trailAttempts TrailAttempt[]
+  gradeSyncs    GradeSync[]
+
+  @@unique([ltiPlatformId, ltiUserId])
+  @@index([email])
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+model Attempt {
+  id           String        @id @default(cuid())
+  lessonId     String
+  learnerId    String
+  /// 1 for the first try, 2 for the first retake, and so on
+  number       Int           @default(1)
+  status       AttemptStatus @default(IN_PROGRESS)
+  startedAt    DateTime      @default(now())
+  completedAt  DateTime?
+  timeSpentSec Int           @default(0)
+  /// Resume point: clip index and second
+  clipPosition Int           @default(0)
+  positionSec  Float         @default(0)
+  /// Furthest point watched, used by best-effort skip blocking
+  furthestSec  Float         @default(0)
+  score        Float?
+  maxScore     Float?
+
+  lesson    Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  learner   Learner    @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  responses Response[]
+
+  @@unique([lessonId, learnerId, number])
+  @@index([learnerId])
+}
+
+model Response {
+  id            String    @id @default(cuid())
+  attemptId     String
+  interactionId String
+  /// Number of submissions used so far
+  tries         Int       @default(1)
+  answer        Json
+  autoScore     Float?
+  manualScore   Float?
+  graderComment String?
+  gradedAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  attempt     Attempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  interaction Interaction @relation(fields: [interactionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, interactionId])
+  @@index([interactionId])
+}
+
+model DiscussionPost {
+  id            String   @id @default(cuid())
+  interactionId String
+  /// Exactly one of learnerId or instructorId is set
+  learnerId     String?
+  instructorId  String?
+  parentId      String?
+  body          String
+  hidden        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  interaction Interaction      @relation(fields: [interactionId], references: [id], onDelete: Cascade)
+  learner     Learner?         @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  parent      DiscussionPost?  @relation("Thread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     DiscussionPost[] @relation("Thread")
+
+  @@index([interactionId])
+}
+
+// ---------- Trails ----------
+
+model Trail {
+  id          String        @id @default(cuid())
+  ownerId     String
+  folderId    String?
+  title       String
+  description String?
+  status      PublishStatus @default(DRAFT)
+  settings    Json          @default("{}")
+  shareSlug   String        @unique
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  owner         User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  folder        Folder?           @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  legs          TrailLeg[]
+  attempts      TrailAttempt[]
+  resourceLinks LtiResourceLink[]
+
+  @@index([ownerId])
+}
+
+enum TrailLegType {
+  TEXT_PAGE
+  VIDEO_LESSON
+  QUIZ
+  DISCUSSION
+  REFLECTION
+}
+
+model TrailLeg {
+  id       String       @id @default(cuid())
+  trailId  String
+  position Int
+  type     TrailLegType
+  title    String
+  /// Set for VIDEO_LESSON legs
+  lessonId String?
+  /// Page body or leg-specific config for the other leg types
+  content  Json?
+  /// false means practice only
+  counts   Boolean      @default(true)
+  /// true means the previous leg must be finished first
+  locked   Boolean      @default(false)
+
+  trail  Trail   @relation(fields: [trailId], references: [id], onDelete: Cascade)
+  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+
+  @@unique([trailId, position])
+}
+
+model TrailAttempt {
+  id          String    @id @default(cuid())
+  trailId     String
+  learnerId   String
+  /// { [legId]: { done, score, maxScore } }
+  progress    Json      @default("{}")
+  score       Float?
+  maxScore    Float?
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  trail   Trail   @relation(fields: [trailId], references: [id], onDelete: Cascade)
+  learner Learner @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+
+  @@unique([trailId, learnerId])
+}
+
+// ---------- Canvas REST ("Send to Canvas") ----------
+
+model CanvasConnection {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  baseUrl         String
+  /// AES-256-GCM ciphertext from src/lib/crypto.ts. Never log.
+  tokenCiphertext String
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CanvasPush {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String
+  moduleId  String?
+  /// What was created, for display and undo instructions. No tokens.
+  summary   Json
+  status    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------- LTI 1.3 ----------
+
+model LtiPlatform {
+  id            String   @id @default(cuid())
+  name          String
+  issuer        String
+  clientId      String
+  authEndpoint  String
+  tokenEndpoint String
+  jwksUri       String
+  createdAt     DateTime @default(now())
+
+  deployments   LtiDeployment[]
+  resourceLinks LtiResourceLink[]
+  learners      Learner[]
+
+  @@unique([issuer, clientId])
+}
+
+model LtiDeployment {
+  id           String @id @default(cuid())
+  platformId   String
+  deploymentId String
+
+  platform LtiPlatform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+
+  @@unique([platformId, deploymentId])
+}
+
+model LtiResourceLink {
+  id             String  @id @default(cuid())
+  platformId     String
+  resourceLinkId String
+  contextId      String?
+  /// Exactly one of lessonId or trailId is set
+  lessonId       String?
+  trailId        String?
+  /// AGS line item URL for grade passback
+  lineItemUrl    String?
+
+  platform   LtiPlatform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  lesson     Lesson?     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  trail      Trail?      @relation(fields: [trailId], references: [id], onDelete: Cascade)
+  gradeSyncs GradeSync[]
+
+  @@unique([platformId, resourceLinkId])
+}
+
+/// One-time OIDC state and nonce pairs. Rows expire after a few minutes.
+model LtiState {
+  state     String   @id
+  nonce     String
+  expiresAt DateTime
+}
+
+model GradeSync {
+  id             String   @id @default(cuid())
+  resourceLinkId String
+  learnerId      String
+  score          Float
+  maxScore       Float
+  status         String
+  error          String?
+  createdAt      DateTime @default(now())
+
+  resourceLink LtiResourceLink @relation(fields: [resourceLinkId], references: [id], onDelete: Cascade)
+  learner      Learner         @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+
+  @@index([resourceLinkId, learnerId])
+}
