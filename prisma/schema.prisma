@@ -227,6 +227,8 @@ model Learner {
   email         String?
   ltiPlatformId String?
   ltiUserId     String?
+  /// An instructor trying their own lesson. Left out of gradebooks and never blocks an edit.
+  isPreview     Boolean  @default(false)
   createdAt     DateTime @default(now())
 
   ltiPlatform   LtiPlatform?     @relation(fields: [ltiPlatformId], references: [id], onDelete: Restrict)

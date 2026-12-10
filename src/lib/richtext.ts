@@ -61,6 +61,11 @@ function renderMath(tex: string, displayMode: boolean): string {
  *    A $ counts as math only when it hugs its content ("$x^2$"), so prices like "$5 and $10"
  *    stay as text.
  */
+/** Cleans rich text before it is stored. LaTeX markers stay as typed and render on the way out. */
+export function sanitizeRichText(html: string): string {
+  return sanitizeHtml(html, ALLOWED).trim();
+}
+
 export function renderRichText(html: string): string {
   const clean = sanitizeHtml(html, ALLOWED);
   // Math is rendered in text only: never inside a tag, an attribute such as alt text, or code.

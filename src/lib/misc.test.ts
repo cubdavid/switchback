@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isAllowedInstructor } from "./instructors";
 import { parseLessonSettings } from "./lesson/settings";
-import { formatTimestamp } from "./time";
+import { formatPreciseTimestamp, formatTimestamp, parseTimestamp } from "./time";
 
 describe("instructor allowlist", () => {
   it("matches case-insensitively and ignores spaces", () => {
@@ -31,5 +31,27 @@ describe("formatTimestamp", () => {
     expect(formatTimestamp(5)).toBe("0:05");
     expect(formatTimestamp(125.9)).toBe("2:05");
     expect(formatTimestamp(3725)).toBe("1:02:05");
+  });
+});
+
+describe("parseTimestamp", () => {
+  it("reads seconds, minutes and hours", () => {
+    expect(parseTimestamp("90")).toBe(90);
+    expect(parseTimestamp("1:30")).toBe(90);
+    expect(parseTimestamp("1:02:03")).toBe(3723);
+    expect(parseTimestamp(" 1:30.5 ")).toBe(90.5);
+  });
+  it("refuses text that is not a time", () => {
+    for (const bad of ["", "abc", "1:75", "1:2:3:4", "-5", "1:", "1.5:00"]) {
+      expect(parseTimestamp(bad)).toBeNull();
+    }
+  });
+});
+
+describe("formatPreciseTimestamp", () => {
+  it("keeps tenths only when present", () => {
+    expect(formatPreciseTimestamp(90)).toBe("1:30");
+    expect(formatPreciseTimestamp(90.5)).toBe("1:30.5");
+    expect(formatPreciseTimestamp(59.96)).toBe("1:00");
   });
 });

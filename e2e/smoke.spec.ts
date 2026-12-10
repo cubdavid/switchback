@@ -39,7 +39,7 @@ test("instructor signs in by magic link, sees the demo lesson and signs out", as
   const link = await readFile(MAGIC_LINK_FILE, "utf8");
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "Your lessons" })).toBeVisible();
-  await expect(page.getByText("A year of carbon dioxide")).toBeVisible();
+  await expect(page.getByRole("link", { name: "A year of carbon dioxide", exact: true })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "A year of carbon dioxide" })).toContainText(
     "8 interactions",
   );

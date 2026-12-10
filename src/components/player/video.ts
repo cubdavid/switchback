@@ -23,6 +23,8 @@ export interface VideoController {
   pause(): void;
   seekTo(sec: number): void;
   getCurrentTime(): Promise<number>;
+  /** Length of the video in seconds. 0 until the player knows it. */
+  getDuration(): Promise<number>;
   setRate(rate: number): void;
   destroy(): void;
 }
@@ -87,6 +89,7 @@ async function createYouTube(
             pause: () => player.pauseVideo(),
             seekTo: (sec) => player.seekTo(sec, true),
             getCurrentTime: async () => player.getCurrentTime() ?? 0,
+            getDuration: async () => player.getDuration() ?? 0,
             setRate: (rate) => player.setPlaybackRate(rate),
             destroy: () => {
               try {
@@ -146,6 +149,7 @@ async function createVimeo(
     pause: () => quiet(player.pause()),
     seekTo: (sec) => quiet(player.setCurrentTime(sec)),
     getCurrentTime: () => player.getCurrentTime().catch(() => 0),
+    getDuration: () => player.getDuration().catch(() => 0),
     setRate: (rate) => quiet(player.setPlaybackRate(rate)),
     destroy: () => {
       quiet(player.destroy());
@@ -214,6 +218,7 @@ function createFake(mount: HTMLElement, source: VideoSource, events: VideoEvents
       render();
     },
     getCurrentTime: async () => time,
+    getDuration: async () => duration,
     setRate: (next) => {
       rate = next;
       render();

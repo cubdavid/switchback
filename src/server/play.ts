@@ -140,6 +140,12 @@ function cookieOptions() {
   };
 }
 
+/** Signs this browser in as an existing learner (used by the instructor preview). */
+export async function signInLearner(learnerId: string): Promise<void> {
+  const token = await signLearnerToken(learnerId);
+  (await cookies()).set(LEARNER_COOKIE, token, { ...cookieOptions(), maxAge: LEARNER_COOKIE_MAX_AGE });
+}
+
 /** Signs the learner out of this browser. Their answers and scores stay with the instructor. */
 export async function forgetLearner(): Promise<void> {
   (await cookies()).set(LEARNER_COOKIE, "", { ...cookieOptions(), maxAge: 0 });
