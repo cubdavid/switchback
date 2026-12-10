@@ -113,7 +113,7 @@ test.describe.serial("Send to Canvas", () => {
     await expect(column).toHaveCount(1);
     await column.getByRole("button", { name: /Send grades to Canvas/ }).click();
     const report = page.getByTestId("canvas-grades-report");
-    await expect(report).toContainText("Sent 2 scores to Canvas.");
+    await expect(report).toContainText("Canvas recorded 2 scores.");
     await expect(report).toContainText("1 learner is unfinished or waiting on a grade.");
     await expect(report).toContainText("Una Unmatched (una@canvas.test)");
     await expect(report).not.toContainText("Casey");

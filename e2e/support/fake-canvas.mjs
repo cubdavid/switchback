@@ -66,6 +66,9 @@ createServer((req, res) => {
       state.grades[path.split("/")[6]] = body.grade_data;
       return send(res, 200, { id: 1, workflow_state: "queued" });
     }
+    if (req.method === "GET" && path === "/api/v1/progress/1") {
+      return send(res, 200, { id: 1, workflow_state: "completed" });
+    }
     return send(res, 404, { errors: [{ message: "not found" }] });
   });
 }).listen(PORT);

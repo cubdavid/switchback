@@ -11,6 +11,8 @@ import { getCanvasStatus, listSends } from "@/server/canvas";
 import { getTrailGrades } from "@/server/trails";
 
 export const metadata: Metadata = { title: "Trail grades" };
+// Send to Canvas and Send grades make several Canvas calls in one request.
+export const maxDuration = 60;
 
 const buttonLink = "rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted";
 

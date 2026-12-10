@@ -12,6 +12,8 @@ import { getEditorLesson } from "@/server/editor";
 import { getGradebook } from "@/server/gradebook";
 
 export const metadata: Metadata = { title: "Edit lesson" };
+// Send to Canvas and Send grades make several Canvas calls in one request.
+export const maxDuration = 60;
 
 async function Editor({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

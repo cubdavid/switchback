@@ -8,9 +8,11 @@ import {
   embedCode,
   type GradeRow,
   nextPage,
+  escapeAttr,
   parsePushSummary,
   planGrades,
   type PushSummary,
+  pushSummarySchema,
 } from "@/lib/canvas/canvas";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { db } from "@/lib/db";
@@ -29,6 +31,7 @@ const NOT_CONNECTED = "Connect your Canvas account first.";
 const CANVAS_ID = /^\d{1,20}$/;
 const TIMEOUT_MS = 8000;
 const MAX_PAGES = 20;
+const UNREADABLE = "Canvas sent an answer Switchback did not understand.";
 
 function urlOptions() {
   return {
@@ -45,7 +48,9 @@ type Reply<T> = { ok: true; data: T; next: string | null } | Fail;
 
 function problem(status: number): string {
   if (status === 401) return "Canvas refused the access token. Create a new token and connect again.";
-  if (status === 403) return "Canvas says your account is not allowed to do this in the course.";
+  if (status === 403) {
+    return "Canvas refused the request. Your account lacks permission in the course, or Canvas is limiting requests. Wait a minute and try again.";
+  }
   if (status === 404) return "Canvas did not find the course or item. Reload and try again.";
   if (status === 429) return "Canvas is busy. Wait a minute and try again.";
   return `Canvas answered with an error (${status}). Try again.`;
@@ -92,6 +97,8 @@ async function list<T>(conn: Conn, path: string): Promise<{ ok: true; data: T[] 
     all.push(...reply.data);
     next = reply.next;
   }
+  // A cut-off list would read as missing students, so say so.
+  if (next) return fail("This Canvas list is too long for Switchback to read.");
   return { ok: true, data: all };
 }
 
@@ -140,7 +147,7 @@ export async function connectCanvas(
   }
   const me = await call<{ id?: unknown; name?: unknown }>({ baseUrl, token }, "GET", "/users/self");
   if (!me.ok) return me;
-  if (!canvasId(me.data?.id)) return fail("Canvas sent an answer Switchback did not understand.");
+  if (!canvasId(me.data?.id)) return fail(UNREADABLE);
   const tokenCiphertext = encryptSecret(token);
   await db.canvasConnection.upsert({
     where: { userId: instructor.id },
@@ -225,6 +232,7 @@ async function loadTarget(
           email: learner.email,
           score: attempt.score,
           final: attempt.completed && attempt.ungraded === 0,
+          shared: learner.signIns > 1,
         };
       }),
     };
@@ -248,6 +256,16 @@ async function loadTarget(
       final: row.complete && row.ungraded === 0,
     })),
   };
+}
+
+/** A link Canvas returned, kept only when it points at the connected Canvas site. */
+function canvasLink(value: unknown, conn: Conn): string | null {
+  try {
+    const url = new URL(text(value, 1000));
+    return url.origin === conn.baseUrl ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------- Send to Canvas ----------
@@ -320,14 +338,35 @@ export async function sendToCanvas(
   );
   if (!page.ok) return page;
   const pageSlug = text(page.data?.url);
-  const pageUrl = text(page.data?.html_url, 1000) || null;
+  const pageUrl = canvasLink(page.data?.html_url, conn);
 
-  // From here on a page exists in Canvas. A later failure is reported, and the record is kept.
+  // From here on a page exists in Canvas. The record is written first, so a later failure or a
+  // timeout still leaves the instructor a link to what was made.
+  let summary: PushSummary = pushSummarySchema.parse({
+    kind: input.kind,
+    targetId: input.targetId,
+    title: target.title.slice(0, 300),
+    courseName: text(course.data?.name) || "Canvas course",
+    moduleName: null,
+    pageUrl,
+    assignmentId: null,
+    assignmentUrl: null,
+    points: target.points,
+    baseUrl: conn.baseUrl,
+  });
+  const row = await db.canvasPush.create({
+    data: {
+      userId: instructor.id,
+      courseId: input.courseId,
+      moduleId: input.moduleId || null,
+      summary,
+      status: input.graded || input.moduleId ? "partial" : "created",
+    },
+  });
+  if (!input.graded && !input.moduleId) return { ok: true, send: toSend(row)!, warning: null };
+
   const warnings: string[] = [];
-  let assignmentId: string | null = null;
-  let assignmentUrl: string | null = null;
   if (input.graded) {
-    const safePage = pageUrl && pageUrl.startsWith(conn.baseUrl) ? pageUrl : null;
     const made = await call<{ id?: unknown; html_url?: unknown }>(
       conn,
       "POST",
@@ -338,15 +377,18 @@ export async function sendToCanvas(
           points_possible: target.points,
           submission_types: ["none"],
           published: input.publish,
-          description: safePage
-            ? `<p>Scores for this assignment come from the Switchback activity on <a href="${safePage}">this page</a>.</p>`
+          description: pageUrl
+            ? `<p>Scores for this assignment come from the Switchback activity on <a href="${escapeAttr(pageUrl)}">this page</a>.</p>`
             : "<p>Scores for this assignment come from a Switchback activity.</p>",
         },
       },
     );
     if (made.ok && CANVAS_ID.test(canvasId(made.data?.id))) {
-      assignmentId = canvasId(made.data.id);
-      assignmentUrl = text(made.data.html_url, 1000) || null;
+      summary = {
+        ...summary,
+        assignmentId: canvasId(made.data.id),
+        assignmentUrl: canvasLink(made.data.html_url, conn),
+      };
     } else {
       warnings.push(
         `Canvas created the page and refused the gradebook column. ${made.ok ? "" : made.error} Delete the page in Canvas and send again, or use the page as an ungraded activity.`,
@@ -359,37 +401,19 @@ export async function sendToCanvas(
           module_item: { type: "Page", page_url: pageSlug, title: target.title },
         })
       : fail("");
-    if (!item.ok) {
+    if (item.ok) summary = { ...summary, moduleName };
+    else {
       warnings.push(
-        `Canvas created the page and did not add it to the module. Add the page to the module in Canvas.`,
+        "Canvas created the page and did not add the page to the module. Add the page to the module in Canvas.",
       );
-      moduleName = null;
     }
   }
 
-  const summary: PushSummary = {
-    kind: input.kind,
-    targetId: input.targetId,
-    title: target.title.slice(0, 300),
-    courseName: text(course.data?.name) || "Canvas course",
-    moduleName,
-    pageUrl,
-    assignmentId,
-    assignmentUrl,
-    points: target.points,
-    gradesSentAt: null,
-    gradesSentCount: 0,
-  };
-  const row = await db.canvasPush.create({
-    data: {
-      userId: instructor.id,
-      courseId: input.courseId,
-      moduleId: input.moduleId || null,
-      summary,
-      status: warnings.length > 0 ? "partial" : "created",
-    },
+  const saved = await db.canvasPush.update({
+    where: { id: row.id },
+    data: { summary: pushSummarySchema.parse(summary), status: warnings.length > 0 ? "partial" : "created" },
   });
-  return { ok: true, send: toSend(row)!, warning: warnings.join(" ") || null };
+  return { ok: true, send: toSend(saved)!, warning: warnings.join(" ") || null };
 }
 
 /** Earlier sends of one lesson or Trail, newest first. */
@@ -418,6 +442,10 @@ export type GradesResult =
       sent: number;
       waiting: number;
       unmatched: { name: string; email: string | null }[];
+      /** Emails used by more than one sign-in. Nothing was sent for them. */
+      review: { name: string; email: string | null }[];
+      /** true once Canvas confirmed the scores are recorded. false while Canvas still works. */
+      confirmed: boolean;
       send: CanvasSend;
     }
   | Fail;
@@ -427,11 +455,7 @@ export type GradesResult =
  * Canvas students by email. Unfinished work and work waiting on a manual grade are left alone,
  * so a push never writes a partial score.
  */
-export async function sendGrades(
-  instructor: Instructor,
-  sendId: string,
-  origin: string,
-): Promise<GradesResult> {
+export async function sendGrades(instructor: Instructor, sendId: string): Promise<GradesResult> {
   const row = await db.canvasPush.findFirst({ where: { id: sendId, userId: instructor.id } });
   const summary = row && parsePushSummary(row.summary);
   if (!row || !summary) return fail("This Canvas record no longer exists.");
@@ -440,7 +464,12 @@ export async function sendGrades(
   }
   const conn = await connectionFor(instructor);
   if (!conn) return fail(NOT_CONNECTED);
-  const target = await loadTarget(instructor, summary.kind, summary.targetId, origin);
+  if (summary.baseUrl && summary.baseUrl !== conn.baseUrl) {
+    return fail(
+      `This gradebook column lives on ${summary.baseUrl.replace(/^https?:\/\//, "")}. Connect that Canvas site to send grades.`,
+    );
+  }
+  const target = await loadTarget(instructor, summary.kind, summary.targetId, "");
   if ("ok" in target) return target;
   const base = `/courses/${row.courseId}`;
 
@@ -467,22 +496,40 @@ export async function sendGrades(
     .filter((s) => CANVAS_ID.test(s.id));
   const plan = planGrades(target.rows, students);
 
+  let confirmed = true;
   if (plan.grades.length > 0) {
     const grade_data: Record<string, { posted_grade: string }> = {};
     for (const grade of plan.grades) grade_data[grade.userId] = { posted_grade: String(grade.score) };
-    const pushed = await call(
+    const pushed = await call<{ id?: unknown; workflow_state?: unknown }>(
       conn,
       "POST",
       `${base}/assignments/${summary.assignmentId}/submissions/update_grades`,
-      {
-        grade_data,
-      },
+      { grade_data },
     );
     if (!pushed.ok) {
       return fail(
         `${pushed.error} Canvas accepts grades only for a published assignment. Publish the assignment in Canvas if it is still a draft.`,
       );
     }
+    // Canvas records the scores in a background job. Watch the job for a few seconds.
+    let state = text(pushed.data?.workflow_state);
+    const jobId = canvasId(pushed.data?.id);
+    for (
+      let tries = 0;
+      tries < 4 && CANVAS_ID.test(jobId) && state !== "completed" && state !== "failed";
+      tries += 1
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const job = await call<{ workflow_state?: unknown }>(conn, "GET", `/progress/${jobId}`);
+      if (!job.ok) break;
+      state = text(job.data?.workflow_state);
+    }
+    if (state === "failed") {
+      return fail(
+        "Canvas did not record the scores. Check that the assignment is published, then try again.",
+      );
+    }
+    confirmed = state === "completed";
   }
 
   const next: PushSummary = {
@@ -491,12 +538,17 @@ export async function sendGrades(
     gradesSentAt: new Date().toISOString(),
     gradesSentCount: plan.grades.length,
   };
-  const saved = await db.canvasPush.update({ where: { id: row.id }, data: { summary: next } });
+  const saved = await db.canvasPush.update({
+    where: { id: row.id },
+    data: { summary: pushSummarySchema.parse(next) },
+  });
   return {
     ok: true,
     sent: plan.grades.length,
     waiting: plan.waiting,
     unmatched: plan.unmatched.slice(0, 200),
+    review: plan.review.slice(0, 200),
+    confirmed,
     send: toSend(saved)!,
   };
 }

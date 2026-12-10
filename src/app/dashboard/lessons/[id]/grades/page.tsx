@@ -10,6 +10,8 @@ import { getCanvasStatus, listSends } from "@/server/canvas";
 import { getGradebook } from "@/server/gradebook";
 
 export const metadata: Metadata = { title: "Grades" };
+// Send to Canvas and Send grades make several Canvas calls in one request.
+export const maxDuration = 60;
 
 async function Grades({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

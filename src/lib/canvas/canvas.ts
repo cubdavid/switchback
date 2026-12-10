@@ -56,7 +56,7 @@ export function nextPage(linkHeader: string | null, baseUrl: string): string | n
 
 // ---------- Embed code ----------
 
-const escapeAttr = (value: string) =>
+export const escapeAttr = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
@@ -89,6 +89,8 @@ export const pushSummarySchema = z.object({
   /** ISO time of the newest grade push */
   gradesSentAt: z.string().max(40).nullable().default(null),
   gradesSentCount: z.number().int().min(0).default(0),
+  /** The Canvas site the items live on. Grades go only to this site. */
+  baseUrl: z.string().max(300).nullable().default(null),
 });
 export type PushSummary = z.infer<typeof pushSummarySchema>;
 
@@ -112,12 +114,21 @@ export type CanvasModule = { id: string; name: string };
 // ---------- Grades ----------
 
 export type CanvasStudent = { id: string; name: string; email: string | null; loginId: string | null };
-export type GradeRow = { name: string; email: string | null; score: number; final: boolean };
+export type GradeRow = {
+  name: string;
+  email: string | null;
+  score: number;
+  final: boolean;
+  /** More than one sign-in used this email. A learner types their own email, so this needs a look. */
+  shared?: boolean;
+};
 export type GradePlan = {
   /** Canvas user ID and score, one entry per matched learner with a final score */
   grades: { userId: string; score: number }[];
   /** Final scores with no Canvas student behind them */
   unmatched: { name: string; email: string | null }[];
+  /** Emails used by more than one sign-in. Held back for the instructor to check. */
+  review: { name: string; email: string | null }[];
   /** Learners still working or waiting on a manual grade. Nothing is sent for them. */
   waiting: number;
 };
@@ -138,9 +149,20 @@ export function planGrades(rows: GradeRow[], students: CanvasStudent[]): GradePl
       byEmail.set(key, seen === undefined || seen === student.id ? student.id : null);
     }
   }
-  const plan: GradePlan = { grades: [], unmatched: [], waiting: 0 };
+  // Learners type their own email. When one email shows up on more than one sign-in, a score
+  // might belong to someone else, so nothing is sent for that email.
+  const seen = new Map<string, number>();
+  for (const row of rows) {
+    const key = norm(row.email);
+    if (key) seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  const plan: GradePlan = { grades: [], unmatched: [], review: [], waiting: 0 };
   const used = new Set<string>();
   for (const row of rows) {
+    if (row.shared || (seen.get(norm(row.email)) ?? 0) > 1) {
+      plan.review.push({ name: row.name, email: row.email });
+      continue;
+    }
     if (!row.final) {
       plan.waiting += 1;
       continue;

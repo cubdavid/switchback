@@ -219,8 +219,16 @@ Trail rules worth knowing:
 - The Trail join form offers a new-tab link when the browser blocks the cookie.
 - Logic in `src/lib/canvas/canvas.ts` (tested). Server in `src/server/canvas.ts`.
 - No migration. `CanvasConnection` and `CanvasPush` existed since Stage 0.
-- 166 unit tests and 26 end-to-end tests. The Canvas tests run against a stand-in Canvas server
+- 167 unit tests and 26 end-to-end tests. The Canvas tests run against a stand-in Canvas server
   (`e2e/support/fake-canvas.mjs`).
+
+- Fresh-eyes review done. No critical findings. Token handling, the address check, ownership
+  checks and the frame rule came back clean. Fixed: an email used by more than one sign-in is
+  held back from Send grades and listed for review (learners type their own email). A send is
+  tied to its Canvas site. Switchback watches the Canvas grading job and reports "recorded" or
+  "still recording". The record of a send is written right after the page exists. Links from
+  Canvas are kept only when they point at the connected site. A cut-off roster is an error.
+  Focus moves into and out of the send form.
 
 Canvas rules worth knowing:
 
@@ -235,6 +243,14 @@ Open items from Stage 5:
   usu.instructure.com: connect, send, embed in each browser (Chrome, Safari, Firefox), send grades.
 - A Trail inside a Canvas frame depends on a partitioned cookie. Where the cookie is blocked,
   the learner opens the Trail in a new tab.
+- Canvas API terms ask apps with many users to use OAuth and not pasted tokens. Fine for one
+  owner. Before other instructors join, move to LTI (Stage 7) or a Canvas developer key.
+- Send to Canvas embeds the address of the site you are on. A send from a Vercel preview address
+  points Canvas at the preview. Send real course content from the production address.
+- Learners type their own email. A learner who types a classmate's email also affects the
+  gradebook and the CSV. LTI launches (Stage 7) remove this.
+- Editor pages load the full gradebook only to read the points possible. Slow for big classes.
+- The grades report is announced when inserted. Several sends to one course share link names.
 - The embed has a fixed height (760 for a lesson, 900 for a Trail). No auto-resize.
 
 Open items from Stage 4:

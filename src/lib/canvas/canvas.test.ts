@@ -108,6 +108,20 @@ describe("planGrades", () => {
     expect(plan.unmatched.map((u) => u.name)).toEqual(["Cy", "Twin", "No Email"]);
   });
 
+  it("holds back an email used by more than one sign-in", () => {
+    const plan = planGrades(
+      [
+        { name: "Ana", email: "ana@usu.edu", score: 4, final: true, shared: true },
+        { name: "Ben", email: "ben@usu.edu", score: 3, final: true },
+        { name: "Not Ben", email: "BEN@usu.edu", score: 0, final: false },
+      ],
+      students,
+    );
+    expect(plan.grades).toEqual([]);
+    expect(plan.waiting).toBe(0);
+    expect(plan.review.map((r) => r.name)).toEqual(["Ana", "Ben", "Not Ben"]);
+  });
+
   it("never sends two scores to one Canvas student", () => {
     const plan = planGrades(
       [

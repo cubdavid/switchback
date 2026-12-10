@@ -85,7 +85,7 @@ export async function forgetCanvasSend(sendId: string) {
 export async function sendCanvasGrades(sendId: string) {
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
-  const result = await canvas.sendGrades(me, id(sendId), await siteOrigin());
+  const result = await canvas.sendGrades(me, id(sendId));
   if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }

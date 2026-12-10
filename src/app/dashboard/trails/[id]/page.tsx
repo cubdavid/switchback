@@ -10,6 +10,8 @@ import { getCanvasStatus, listSends } from "@/server/canvas";
 import { getEditorTrail, getTrailGrades } from "@/server/trails";
 
 export const metadata: Metadata = { title: "Edit Trail" };
+// Send to Canvas and Send grades make several Canvas calls in one request.
+export const maxDuration = 60;
 
 async function Editor({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
