@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { leaveLesson } from "@/app/l/[slug]/actions";
 import { joinTrail, markPageRead, startTrail } from "@/app/t/[slug]/actions";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,9 @@ export function TrailJoin({ slug, learnerName }: { slug: string; learnerName: st
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // True once the server accepted the form. If the form still shows after that, the browser
+  // did not keep the cookie that remembers the learner.
+  const [joined, setJoined] = useState(false);
 
   if (learnerName) {
     return (
@@ -90,6 +93,7 @@ export function TrailJoin({ slug, learnerName }: { slug: string; learnerName: st
             } catch {
               // Storage is blocked. The cookie still works where cookies are allowed.
             }
+            setJoined(true);
             router.refresh();
           });
         }}
@@ -117,11 +121,42 @@ export function TrailJoin({ slug, learnerName }: { slug: string; learnerName: st
             {error}
           </p>
         )}
+        {joined && !pending && !error && (
+          <p role="alert" className={alertClass} data-testid="cookie-notice">
+            Your browser did not keep you signed in. This Trail needs cookies. Allow cookies for this site,
+            then start again.
+          </p>
+        )}
         <Button type="submit" className="self-start" disabled={pending}>
           {pending ? "Starting…" : "Start"}
         </Button>
       </form>
     </section>
+  );
+}
+
+// The section a learner last had open. Kept outside React so the heading knows when the
+// learner moved to a different section, even if the page rebuilt the heading.
+let lastLegId: string | null = null;
+
+/**
+ * The heading of the open section. Moving to another section moves keyboard and screen reader
+ * focus here, so the new section is announced. The first page load leaves focus alone.
+ */
+export function SectionHeading({ legId, children }: { legId: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (lastLegId !== null && lastLegId !== legId) ref.current?.focus();
+    lastLegId = legId;
+  }, [legId]);
+  return (
+    <h2
+      ref={ref}
+      tabIndex={-1}
+      className="rounded-sm text-lg font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      {children}
+    </h2>
   );
 }
 

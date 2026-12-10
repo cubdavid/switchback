@@ -4,7 +4,7 @@ import { currentInstructor } from "@/auth";
 import { db } from "@/lib/db";
 import { attemptTotals } from "@/lib/gradebook/summary";
 import { roundScore } from "@/lib/player/grading";
-import { canOpen, type LegInput, type LegWork, trailSummary } from "@/lib/trail/progress";
+import { canOpen, type LegInput, lessonAvailable, type LegWork, trailSummary } from "@/lib/trail/progress";
 import { parseTrailProgress, parseTrailSettings } from "@/lib/trail/schema";
 import type { TrailView } from "@/lib/trail/types";
 
@@ -49,11 +49,11 @@ function legInputs(trail: PlayableTrail): LegInput[] {
     const base = { id: leg.id, title: leg.title, type: leg.type, counts: leg.counts };
     if (leg.type === "TEXT_PAGE") return { ...base, available: true, maxScore: 0 };
     const lesson = leg.lesson && !leg.lesson.archivedAt ? leg.lesson : null;
-    const available =
-      lesson !== null &&
-      (leg.type === "VIDEO_LESSON"
-        ? lesson.kind === "VIDEO" && (lesson.status === "PUBLISHED" || trail.viewerIsOwner)
-        : lesson.kind === "QUESTIONS");
+    const available = lessonAvailable(
+      leg.type,
+      lesson && { kind: lesson.kind, status: lesson.status, questionCount: lesson.interactions.length },
+      trail.viewerIsOwner,
+    );
     return {
       ...base,
       available,
@@ -160,4 +160,24 @@ export async function markTextDone(
     await tx.trailAttempt.update({ where: { id: record.id }, data: { progress } });
   });
   return { ok: true };
+}
+
+/**
+ * May this learner work on a questions lesson right now? The lesson must sit in a Trail the
+ * learner may open, and its section must not be locked. Checked on every answer, so a learner
+ * who holds the address of a locked section still cannot work on it.
+ */
+export async function questionsOpenFor(lessonId: string, learner: Learner): Promise<boolean> {
+  const legs = await db.trailLeg.findMany({
+    where: { lessonId },
+    select: { id: true, trail: { select: { shareSlug: true } } },
+  });
+  for (const leg of legs) {
+    const trail = await getPlayableTrail(leg.trail.shareSlug);
+    if (!trail) continue;
+    const view = await trailView(trail, learner);
+    const status = view.summary.legs.find((l) => l.id === leg.id);
+    if (status && canOpen(status)) return true;
+  }
+  return false;
 }

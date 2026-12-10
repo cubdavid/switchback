@@ -22,7 +22,14 @@ export type EditorLeg = {
   html: string;
   lessonId: string | null;
   /** For video and question sections: the lesson behind the section, when it still exists */
-  lesson: { title: string; status: "DRAFT" | "PUBLISHED"; questionCount: number; points: number } | null;
+  lesson: {
+    title: string;
+    status: "DRAFT" | "PUBLISHED";
+    questionCount: number;
+    points: number;
+    /** Attempts by real learners at this lesson */
+    learnerCount: number;
+  } | null;
 };
 
 export type EditorTrail = {

@@ -107,7 +107,7 @@ export function TrailsSection({ trails }: { trails: DashboardTrail[] }) {
                   onClick={() => {
                     const message =
                       trail.learnerCount > 0
-                        ? `Remove the Trail "${trail.title}"? Learner answers and scores inside its sections are kept. The combined Trail grades go away.`
+                        ? `Learners have started the Trail "${trail.title}". Removing the Trail takes the combined grades and the grades of its quiz, discussion and reflection sections out of your dashboard. Download the grades first. Video lessons and their grades stay. Remove the Trail?`
                         : `Delete the Trail "${trail.title}"? Its video lessons stay on your dashboard. This cannot be undone.`;
                     if (window.confirm(message)) {
                       run(() => removeTrail(trail.id), `Removed the Trail ${trail.title}.`);

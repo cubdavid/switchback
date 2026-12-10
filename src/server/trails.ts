@@ -13,7 +13,7 @@ import {
   type TrailGrades,
   trailGrid,
 } from "@/lib/trail/grades";
-import type { LegInput } from "@/lib/trail/progress";
+import { type LegInput, lessonAvailable } from "@/lib/trail/progress";
 import {
   LEG_LABELS,
   LEG_TYPES,
@@ -91,6 +91,7 @@ const trailInclude = {
           ownerId: true,
           archivedAt: true,
           interactions: { where: { archivedAt: null }, select: { points: true } },
+          _count: { select: { attempts: { where: REAL } } },
         },
       },
     },
@@ -138,6 +139,7 @@ async function toEditorTrail(instructor: Instructor, trail: TrailRow): Promise<E
               title: lesson.title,
               status: lesson.status,
               questionCount: lesson.interactions.length,
+              learnerCount: lesson._count.attempts,
               points: roundScore(lesson.interactions.reduce((sum, i) => sum + i.points, 0)),
             }
           : null,
@@ -262,8 +264,10 @@ export async function saveLeg(
   if (!title || title.length > 200) return fail("Give the section a title of up to 200 characters.");
   const data: Prisma.TrailLegUncheckedUpdateInput = { title, counts: input.counts === true };
   if (leg.type === "TEXT_PAGE") {
-    if (input.html.length > TEXT_PAGE_MAX) return fail("This page is too long. Split it into two pages.");
-    data.content = { html: sanitizeRichText(input.html) };
+    // Cleaning the text may lengthen it, so the limit applies to what is stored.
+    const html = sanitizeRichText(input.html);
+    if (html.length > TEXT_PAGE_MAX) return fail("This page is too long. Split it into two pages.");
+    data.content = { html };
   }
   if (leg.type === "VIDEO_LESSON" && input.lessonId !== leg.lessonId) {
     if (!(await ownVideoLesson(instructor, input.lessonId))) return fail("Pick one of your video lessons.");
@@ -406,7 +410,11 @@ export async function getTrailGrades(instructor: Instructor, trailId: string): P
       continue;
     }
     const lesson = liveLesson(instructor, leg);
-    const gradebook = lesson ? await getGradebook(instructor, lesson.id) : null;
+    const ready = lessonAvailable(
+      type,
+      lesson && { kind: lesson.kind, status: lesson.status, questionCount: lesson.interactions.length },
+    );
+    const gradebook = lesson && ready ? await getGradebook(instructor, lesson.id) : null;
     legs.push({
       id: leg.id,
       title: leg.title,

@@ -259,7 +259,7 @@ export function QuizPlayer({ slug, visitor, questionCount, points, nextHref, ove
               onClick={() =>
                 start(
                   () => retakeLesson(slug, tokenRef.current),
-                  "New attempt started. Your section score was reset.",
+                  "New attempt started. Your earlier score counts until you finish this attempt.",
                 )
               }
             >
@@ -269,7 +269,7 @@ export function QuizPlayer({ slug, visitor, questionCount, points, nextHref, ove
         </div>
         {session.canRetake && (
           <p className="text-sm text-muted-foreground">
-            A retake starts over and resets this section’s score.
+            A retake starts over. The new score replaces the earlier one when you finish the retake.
           </p>
         )}
       </section>

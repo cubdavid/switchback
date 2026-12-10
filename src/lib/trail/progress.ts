@@ -95,6 +95,22 @@ export function trailSummary(
   };
 }
 
+/**
+ * Is the lesson behind a section ready for learners? One rule for the learner page and the
+ * instructor's grades: a video lesson must be published, a question set must hold a question.
+ */
+export function lessonAvailable(
+  legType: LegTypeName,
+  lesson: { kind: "VIDEO" | "QUESTIONS"; status: "DRAFT" | "PUBLISHED"; questionCount: number } | null,
+  viewerIsOwner = false,
+): boolean {
+  if (!lesson) return false;
+  if (legType === "VIDEO_LESSON") {
+    return lesson.kind === "VIDEO" && (lesson.status === "PUBLISHED" || viewerIsOwner);
+  }
+  return lesson.kind === "QUESTIONS" && lesson.questionCount > 0;
+}
+
 /** May the learner open this section now? */
 export function canOpen(status: LegStatus): boolean {
   return status.state !== "locked" && status.state !== "unavailable";

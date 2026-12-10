@@ -3,6 +3,7 @@
 import { z } from "zod";
 import type { DiscussionView, PollResults, SessionState, SubmitResult } from "@/lib/player/types";
 import * as play from "@/server/play";
+import { questionsOpenFor } from "@/server/trail-play";
 
 // Server actions for the lesson player. Each one re-checks the lesson and the learner.
 // `token` is the fallback for browsers that block the cookie inside an iframe.
@@ -22,14 +23,18 @@ async function context(slug: string, token?: string | null) {
   const lesson = await play.getPlayableLesson(String(slug));
   if (!lesson) return null;
   const learner = await play.resolveLearner(token);
-  return learner ? { lesson, learner } : null;
+  if (!learner) return null;
+  // The questions of a Trail section follow the Trail's locks.
+  if (lesson.kind === "QUESTIONS" && !(await questionsOpenFor(lesson.id, learner))) return null;
+  return { lesson, learner };
 }
 
 export type JoinResult = { ok: true; token: string; session: SessionState } | { ok: false; error: string };
 
 export async function joinLesson(slug: string, input: { name: string; email: string }): Promise<JoinResult> {
   const lesson = await play.getPlayableLesson(String(slug));
-  if (!lesson) return { ok: false, error: "This lesson is not available." };
+  // Learners join a Trail on the Trail page, never through one of its question sets.
+  if (!lesson || lesson.kind !== "VIDEO") return { ok: false, error: "This lesson is not available." };
   const parsed = joinSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Check your name and email." };

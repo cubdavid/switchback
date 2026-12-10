@@ -439,7 +439,11 @@ export function TrailEditor({ initial, origin }: { initial: EditorTrail; origin:
                 )
               }
               onRemove={() => {
-                if (!window.confirm(`Remove section ${openIndex + 1} from the Trail?`)) return;
+                const answered = QUESTION_LEGS.includes(open.type) && (open.lesson?.learnerCount ?? 0) > 0;
+                const message = answered
+                  ? `Learners have answered the questions in section ${openIndex + 1}. Removing the section takes those answers and scores out of your grades. Download the section's grades first. Remove the section?`
+                  : `Remove section ${openIndex + 1} from the Trail?`;
+                if (!window.confirm(message)) return;
                 run(
                   () => removeLeg(trail.id, open.id),
                   "Section removed.",

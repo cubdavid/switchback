@@ -7,7 +7,7 @@ import { Rich } from "@/components/player/interaction-card";
 import { LessonPlayer } from "@/components/player/lesson-player";
 import { SiteHeader } from "@/components/site-header";
 import { QuizPlayer } from "@/components/trail/quiz-player";
-import { MarkRead, NotYou, TrailJoin } from "@/components/trail/trail-client";
+import { MarkRead, NotYou, SectionHeading, TrailJoin } from "@/components/trail/trail-client";
 import { Badge } from "@/components/ui/badge";
 import { db } from "@/lib/db";
 import { renderRichText } from "@/lib/richtext";
@@ -198,9 +198,9 @@ async function Leg({
   const row = trail.legs.find((l) => l.id === leg.id);
   const heading = (
     <div className="flex flex-wrap items-center gap-2">
-      <h2 className="text-lg font-semibold">
+      <SectionHeading legId={leg.id}>
         Section {number} of {total}: {leg.title}
-      </h2>
+      </SectionHeading>
       <Badge variant="secondary">{LEG_LABELS[leg.type]}</Badge>
       {!leg.counts && leg.maxScore > 0 && <Badge variant="outline">Practice, not scored</Badge>}
     </div>

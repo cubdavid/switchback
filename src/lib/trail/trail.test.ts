@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GbAttempt, GbLearner } from "@/lib/gradebook/types";
 import { legLearners, trailCanvasCsv, trailCsv, trailGrid, type TrailGrades } from "./grades";
-import { canOpen, type LegInput, type LegWork, trailSummary } from "./progress";
+import { canOpen, type LegInput, type LegWork, lessonAvailable, trailSummary } from "./progress";
 import { parseTextContent, parseTrailProgress, parseTrailSettings } from "./schema";
 
 const leg = (id: string, over: Partial<LegInput> = {}): LegInput => ({
@@ -103,6 +103,28 @@ describe("trailSummary", () => {
   it("adds up answers waiting for grading", () => {
     const s = trailSummary(legs, { b: work({ ungraded: 2 }), c: work({ ungraded: 1 }) }, false);
     expect(s.ungraded).toBe(3);
+  });
+});
+
+describe("lessonAvailable", () => {
+  const video = { kind: "VIDEO" as const, status: "DRAFT" as const, questionCount: 2 };
+  const questions = { kind: "QUESTIONS" as const, status: "DRAFT" as const, questionCount: 0 };
+
+  it("holds back a draft video lesson from learners, not from its owner", () => {
+    expect(lessonAvailable("VIDEO_LESSON", video)).toBe(false);
+    expect(lessonAvailable("VIDEO_LESSON", video, true)).toBe(true);
+    expect(lessonAvailable("VIDEO_LESSON", { ...video, status: "PUBLISHED" })).toBe(true);
+  });
+
+  it("holds back a question set with no questions", () => {
+    expect(lessonAvailable("QUIZ", questions)).toBe(false);
+    expect(lessonAvailable("QUIZ", { ...questions, questionCount: 1 })).toBe(true);
+  });
+
+  it("refuses a missing lesson and a lesson of the wrong kind", () => {
+    expect(lessonAvailable("QUIZ", null)).toBe(false);
+    expect(lessonAvailable("DISCUSSION", { ...video, status: "PUBLISHED" })).toBe(false);
+    expect(lessonAvailable("VIDEO_LESSON", { ...questions, questionCount: 3 })).toBe(false);
   });
 });
 

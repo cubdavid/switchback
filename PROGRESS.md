@@ -170,7 +170,14 @@ Stage 4, Trails:
   `src/server/trail-play.ts` (learner side).
 - Migration `trail_sections`: adds `Lesson.kind`, makes `Interaction.clipId` optional. No new
   tables.
-- 154 unit tests and 23 end-to-end tests.
+- 157 unit tests and 23 end-to-end tests.
+- Fresh-eyes review done. No critical or high findings, no cross-instructor access and no
+  answer leaks. Fixed: one shared rule (`lessonAvailable`) decides if a section is ready, so
+  the learner page and the grades grid agree. A question set with no questions shows as "Not
+  available". The server refuses answers to a locked question section (`questionsOpenFor`).
+  A learner joins a Trail only on the Trail page. The text page limit applies to the cleaned
+  text. Moving to another section moves focus to the section heading. The join form explains
+  blocked cookies. Removal warnings tell the truth about grades. Retake wording is accurate.
 
 Trail rules worth knowing:
 
@@ -200,6 +207,15 @@ Open items from Stage 4:
 - `TrailAttempt.score`, `maxScore` and `completedAt` are not written. Scores are computed live.
   Stage 7 (grade passback) decides what to store.
 - Trails have no folders, no copy and no colleague copy link yet.
+- Answers in an archived question set (section or Trail removed) have no screen. The rows
+  stay in the database. A read-only grades screen for archived sets is not built.
+- A video lesson inside a locked section stays reachable by the lesson's own link. Finishing
+  a section with no answers still unlocks the next one. Both are by design for now.
+- `addLeg` has no lock, so two fast clicks might give two sections the same position.
+- Two learner rows under one email: the learner page reads one row, the grades grid merges
+  by email.
+- Owner-only server actions for video lessons (`saveLesson`, `addClip`, `moveInteraction`)
+  do not refuse a questions lesson. The screens never call them this way.
 
 ## Next
 
