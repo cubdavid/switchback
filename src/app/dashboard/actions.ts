@@ -32,7 +32,7 @@ export async function createFolder(name: string): Promise<Simple> {
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
   const result = await editor.createFolder(me, text(name, 200));
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 
@@ -40,7 +40,7 @@ export async function renameFolder(folderId: string, name: string): Promise<Simp
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
   const result = await editor.renameFolder(me, text(folderId, 100), text(name, 200));
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 
@@ -48,7 +48,7 @@ export async function deleteFolder(folderId: string): Promise<Simple> {
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
   const result = await editor.deleteFolder(me, text(folderId, 100));
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 
@@ -56,7 +56,7 @@ export async function moveLesson(lessonId: string, folderId: string | null): Pro
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
   const result = await editor.moveLesson(me, text(lessonId, 100), idOrNull(folderId));
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 
@@ -73,7 +73,7 @@ export async function createLesson(input: {
     folderId: idOrNull(input?.folderId),
   });
   if (!result.ok) return result;
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   redirect(`/dashboard/lessons/${result.id}`);
 }
 
@@ -82,7 +82,7 @@ export async function copyLesson(lessonId: string): Promise<Simple> {
   if (!me) return SIGNED_OUT;
   const result = await editor.copyLesson(me, text(lessonId, 100));
   if (!result.ok) return result;
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   return { ok: true };
 }
 
@@ -90,7 +90,7 @@ export async function removeLesson(lessonId: string): Promise<Simple> {
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
   const result = await editor.removeLesson(me, text(lessonId, 100));
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 
@@ -109,7 +109,7 @@ export async function acceptCopy(token: string): Promise<{ ok: false; error: str
   if (!me) return SIGNED_OUT;
   const result = await editor.acceptCopy(me, text(token, 200));
   if (!result.ok) return result;
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   redirect(`/dashboard/lessons/${result.id}`);
 }
 
@@ -119,7 +119,7 @@ export async function saveLesson(lessonId: string, input: unknown): Promise<Less
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
   const result = await editor.saveLesson(me, text(lessonId, 100), input);
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 
@@ -131,7 +131,7 @@ export async function setStatus(lessonId: string, status: "DRAFT" | "PUBLISHED")
     text(lessonId, 100),
     status === "PUBLISHED" ? "PUBLISHED" : "DRAFT",
   );
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 
@@ -182,7 +182,7 @@ export async function saveInteraction(
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
   const result = await editor.saveInteraction(me, text(lessonId, 100), draft, await appHost());
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 
@@ -196,11 +196,21 @@ export async function moveInteraction(
   return editor.moveInteraction(me, text(lessonId, 100), text(interactionId, 100), Number(timeSec));
 }
 
+export async function moveQuestion(
+  lessonId: string,
+  interactionId: string,
+  direction: -1 | 1,
+): Promise<LessonResult> {
+  const me = await currentInstructor();
+  if (!me) return SIGNED_OUT;
+  return editor.moveQuestion(me, text(lessonId, 100), text(interactionId, 100), direction === -1 ? -1 : 1);
+}
+
 export async function removeInteraction(lessonId: string, interactionId: string): Promise<LessonResult> {
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;
   const result = await editor.removeInteraction(me, text(lessonId, 100), text(interactionId, 100));
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }
 

@@ -183,6 +183,7 @@ describe("csv", () => {
 
   const gradebook: Gradebook = {
     lessonId: "x",
+    trail: null,
     title: "Carbon cycle",
     shareSlug: "s",
     maxScore: 4,

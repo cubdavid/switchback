@@ -1,0 +1,166 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { leaveLesson } from "@/app/l/[slug]/actions";
+import { joinTrail, markPageRead, startTrail } from "@/app/t/[slug]/actions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+// The small interactive pieces of the learner's Trail page.
+
+const TOKEN_KEY = "sb_learner_token";
+const alertClass = "rounded-md border border-destructive bg-card px-3 py-2 text-sm font-medium";
+
+async function leave() {
+  await leaveLesson().catch(() => undefined);
+  try {
+    window.sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Storage is blocked, so there is nothing to clear.
+  }
+  window.location.reload();
+}
+
+/** Name and email form for a new learner, or a start button for one who is already known. */
+export function TrailJoin({ slug, learnerName }: { slug: string; learnerName: string | null }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  if (learnerName) {
+    return (
+      <section
+        aria-labelledby="join-heading"
+        className="flex max-w-md flex-col gap-3 rounded-lg border bg-card p-4"
+      >
+        <h2 id="join-heading" className="text-base font-semibold">
+          Welcome back, {learnerName}
+        </h2>
+        {error && (
+          <p role="alert" className={alertClass}>
+            {error}
+          </p>
+        )}
+        <Button
+          type="button"
+          className="self-start"
+          disabled={pending}
+          onClick={() =>
+            startTransition(async () => {
+              const result = await startTrail(slug).catch(() => null);
+              if (!result?.ok) return setError(result?.error ?? "Something went wrong. Try again.");
+              router.refresh();
+            })
+          }
+        >
+          {pending ? "Starting…" : "Start the Trail"}
+        </Button>
+        <p className="text-sm text-muted-foreground">
+          <NotYou name={learnerName} />
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-labelledby="join-heading"
+      className="flex max-w-md flex-col gap-3 rounded-lg border bg-card p-4"
+    >
+      <h2 id="join-heading" className="text-base font-semibold">
+        Start the Trail
+      </h2>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          setError(null);
+          startTransition(async () => {
+            const result = await joinTrail(slug, {
+              name: String(data.get("name") ?? ""),
+              email: String(data.get("email") ?? ""),
+            }).catch(() => null);
+            if (!result) return setError("Something went wrong. Try again.");
+            if (!result.ok) return setError(result.error);
+            try {
+              window.sessionStorage.setItem(TOKEN_KEY, result.token);
+            } catch {
+              // Storage is blocked. The cookie still works where cookies are allowed.
+            }
+            router.refresh();
+          });
+        }}
+      >
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="learner-name">Your name</Label>
+          <Input id="learner-name" name="name" autoComplete="name" required maxLength={120} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="learner-email">Email</Label>
+          <Input
+            id="learner-email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            aria-describedby="learner-email-help"
+          />
+          <p id="learner-email-help" className="text-sm text-muted-foreground">
+            Your instructor uses your name and email to match your answers and score to you.
+          </p>
+        </div>
+        {error && (
+          <p role="alert" className={alertClass}>
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="self-start" disabled={pending}>
+          {pending ? "Starting…" : "Start"}
+        </Button>
+      </form>
+    </section>
+  );
+}
+
+export function NotYou({ name }: { name: string }) {
+  return (
+    <button type="button" onClick={leave} className="font-medium text-primary underline underline-offset-4">
+      Not {name}? Start as someone else
+    </button>
+  );
+}
+
+/** The button under a text page. Marks the page as read, then moves on. */
+export function MarkRead({ slug, legId, nextHref }: { slug: string; legId: string; nextHref: string }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-2">
+      {error && (
+        <p role="alert" className={alertClass}>
+          {error}
+        </p>
+      )}
+      <Button
+        type="button"
+        className="self-start"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            setError(null);
+            const result = await markPageRead(slug, legId).catch(() => null);
+            if (!result?.ok) return setError(result?.error ?? "Something went wrong. Try again.");
+            router.push(nextHref);
+            router.refresh();
+          })
+        }
+      >
+        {pending ? "Saving…" : "Mark as read and continue"}
+      </Button>
+    </div>
+  );
+}

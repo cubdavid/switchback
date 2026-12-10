@@ -87,8 +87,11 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <Link href="/dashboard" className="text-sm underline underline-offset-4">
-            Back to your lessons
+          <Link
+            href={book.trail ? `/dashboard/trails/${book.trail.id}/grades` : "/dashboard"}
+            className="text-sm underline underline-offset-4"
+          >
+            {book.trail ? `Back to grades for the Trail “${book.trail.title}”` : "Back to your lessons"}
           </Link>
           <h1 className="text-2xl font-semibold tracking-tight">Grades: {book.title}</h1>
           <p className="text-sm text-muted-foreground">
@@ -102,7 +105,7 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
             href={`/dashboard/lessons/${book.lessonId}`}
             className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted"
           >
-            Edit lesson
+            {book.trail ? "Edit questions" : "Edit lesson"}
           </Link>
           {/* Plain links: these are file downloads, not pages. */}
           <a

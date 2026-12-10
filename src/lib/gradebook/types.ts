@@ -69,6 +69,8 @@ export type GbStat = {
 
 export type Gradebook = {
   lessonId: string;
+  /** Set when the lesson holds the questions of a Trail section */
+  trail: { id: string; title: string } | null;
   title: string;
   shareSlug: string;
   maxScore: number;

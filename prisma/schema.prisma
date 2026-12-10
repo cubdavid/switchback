@@ -100,12 +100,20 @@ enum PublishStatus {
   PUBLISHED
 }
 
+/// VIDEO lessons play a video. QUESTIONS lessons hold the questions of a Trail section
+/// (quiz, discussion or reflection) and are reached only through their Trail.
+enum LessonKind {
+  VIDEO
+  QUESTIONS
+}
+
 model Lesson {
   id          String        @id @default(cuid())
   ownerId     String
   folderId    String?
   title       String
   description String?
+  kind        LessonKind    @default(VIDEO)
   mode        LessonMode    @default(QUIZ)
   status      PublishStatus @default(DRAFT)
   /// LessonSettings, validated by src/lib/lesson/settings.ts
@@ -175,7 +183,8 @@ enum InteractionType {
 model Interaction {
   id          String          @id @default(cuid())
   lessonId    String
-  clipId      String
+  /// null for the questions of a Trail section (a lesson with no video)
+  clipId      String?
   /// Seconds from the start of the source video (not the trimmed clip)
   timeSec     Float
   /// Order among interactions sharing a timestamp
@@ -198,7 +207,7 @@ model Interaction {
   updatedAt   DateTime        @updatedAt
 
   lesson    Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  clip      Clip             @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  clip      Clip?            @relation(fields: [clipId], references: [id], onDelete: Cascade)
   responses Response[]
   posts     DiscussionPost[]
 

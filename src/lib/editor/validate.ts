@@ -86,7 +86,8 @@ export function validateClip(raw: unknown): Result<ClipInput> {
 // ---------- Interactions ----------
 
 export const interactionInputSchema = z.object({
-  clipId: z.string().min(1),
+  /** Empty for a question in a Trail section, which has no video */
+  clipId: z.string().max(100),
   timeSec: sec,
   type: z.enum(INTERACTION_TYPES),
   prompt: z.string().max(20000),
@@ -134,17 +135,24 @@ type RawChoice = { id?: unknown; html?: unknown; correct?: unknown; feedback?: u
  */
 export function validateInteraction(
   raw: unknown,
-  context: { clips: ClipBounds[]; appHost?: string | null },
+  context: { clips: ClipBounds[]; appHost?: string | null; noVideo?: boolean },
 ): Result<InteractionData> {
   const parsed = interactionInputSchema.safeParse(raw);
   if (!parsed.success) return fail("Check the question fields and try again.");
   const input = parsed.data;
   const type = input.type;
 
-  const clip = context.clips.find((c) => c.id === input.clipId);
-  if (!clip) return fail("This video part is no longer in the lesson.");
-  const end = clip.endSec ?? clip.durationSec;
-  if (end !== null && input.timeSec > end + 0.5) return fail("The time is past the end of the video.");
+  if (context.noVideo) {
+    // Questions in a Trail section have no video: no timestamp and nowhere to jump.
+    input.clipId = "";
+    input.timeSec = 0;
+    input.jump = {};
+  } else {
+    const clip = context.clips.find((c) => c.id === input.clipId);
+    if (!clip) return fail("This video part is no longer in the lesson.");
+    const end = clip.endSec ?? clip.durationSec;
+    if (end !== null && input.timeSec > end + 0.5) return fail("The time is past the end of the video.");
+  }
 
   const prompt = clean(input.prompt);
   if (isBlankHtml(prompt)) return fail("Write the question or prompt text.");
@@ -159,6 +167,7 @@ export function validateInteraction(
       ...choice,
       html: clean(choice.html),
       feedback: optional(choice.feedback),
+      ...(context.noVideo ? { jumpTo: undefined } : {}),
     }));
     if (choices.length < 2) return fail("Add at least two choices.");
     if (choices.some((c) => isBlankHtml(c.html)))

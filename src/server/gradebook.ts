@@ -29,6 +29,8 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
       id: true,
       title: true,
       shareSlug: true,
+      kind: true,
+      trailLegs: { take: 1, select: { trail: { select: { id: true, title: true } } } },
       clips: { orderBy: { position: "asc" }, select: { id: true } },
       interactions: {
         where: { archivedAt: null },
@@ -74,7 +76,7 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
   const clipIndex = new Map(lesson.clips.map((c, index) => [c.id, index]));
   const ordered = [...lesson.interactions].sort(
     (a, b) =>
-      (clipIndex.get(a.clipId) ?? 0) - (clipIndex.get(b.clipId) ?? 0) ||
+      (clipIndex.get(a.clipId ?? "") ?? 0) - (clipIndex.get(b.clipId ?? "") ?? 0) ||
       a.timeSec - b.timeSec ||
       a.position - b.position,
   );
@@ -86,7 +88,7 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
     promptHtml: renderRichText(i.prompt),
     points: i.points,
     timeSec: i.timeSec,
-    clipIndex: clipIndex.get(i.clipId) ?? 0,
+    clipIndex: clipIndex.get(i.clipId ?? "") ?? 0,
   }));
 
   const raw: RawAttempt[] = lesson.attempts.map((attempt) => {
@@ -127,6 +129,7 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
 
   return {
     lessonId: lesson.id,
+    trail: lesson.kind === "QUESTIONS" ? (lesson.trailLegs[0]?.trail ?? null) : null,
     title: lesson.title,
     shareSlug: lesson.shareSlug,
     maxScore: roundScore(interactions.reduce((sum, i) => sum + i.points, 0)),

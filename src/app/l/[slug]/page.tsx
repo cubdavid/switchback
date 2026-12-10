@@ -20,7 +20,8 @@ export async function generateMetadata({ params }: PageProps<"/l/[slug]">): Prom
 async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const lesson = await getPlayableLesson(slug);
-  if (!lesson) notFound();
+  // The questions of a Trail section open inside their Trail, never on their own.
+  if (!lesson || lesson.kind !== "VIDEO") notFound();
   const visitor = await getVisitor(lesson);
   // The stand-in player is for automated tests only and never runs on Vercel.
   const fakePlayer = process.env.E2E_TEST_HOOKS === "1" && !process.env.VERCEL;

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import "katex/dist/katex.min.css";
 import { currentInstructor } from "@/auth";
 import { LessonEditor } from "@/components/editor/lesson-editor";
+import { QuestionSetEditor } from "@/components/editor/question-set-editor";
 import { SiteHeader } from "@/components/site-header";
 import { getEditorLesson } from "@/server/editor";
 
@@ -24,7 +25,11 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <main id="main" className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6">
-      <LessonEditor initial={lesson} fakePlayer={fakePlayer} origin={`${proto}://${host}`} />
+      {lesson.kind === "QUESTIONS" ? (
+        <QuestionSetEditor initial={lesson} />
+      ) : (
+        <LessonEditor initial={lesson} fakePlayer={fakePlayer} origin={`${proto}://${host}`} />
+      )}
     </main>
   );
 }

@@ -23,6 +23,9 @@ export type EditorInteraction = InteractionDraft & { id: string; responseCount: 
 
 export type EditorLesson = {
   id: string;
+  kind: "VIDEO" | "QUESTIONS";
+  /** The Trail a questions lesson belongs to, for the way back */
+  trail: { id: string; title: string; legType: string } | null;
   title: string;
   description: string;
   status: "DRAFT" | "PUBLISHED";

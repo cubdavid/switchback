@@ -54,15 +54,30 @@ const lessonInclude = {
 type PlayableLesson = Prisma.LessonGetPayload<{ include: typeof lessonInclude }>;
 type Learner = { id: string; name: string; isPreview?: boolean };
 
-/** A published lesson, or a draft when the signed-in instructor owns it. */
+/**
+ * A lesson learners may open: a published video lesson, or the questions of a section in a
+ * published Trail. The signed-in instructor who owns the lesson may always open it.
+ */
 export async function getPlayableLesson(slug: string): Promise<PlayableLesson | null> {
   const lesson = await db.lesson.findUnique({ where: { shareSlug: slug }, include: lessonInclude });
   if (!lesson || lesson.archivedAt) return null;
-  if (lesson.status !== "PUBLISHED") {
-    const instructor = await currentInstructor();
-    if (instructor?.id !== lesson.ownerId) return null;
+  return (await mayPlay(lesson)) ? lesson : null;
+}
+
+export async function getPlayableLessonById(id: string): Promise<PlayableLesson | null> {
+  const lesson = await db.lesson.findUnique({ where: { id }, include: lessonInclude });
+  if (!lesson || lesson.archivedAt) return null;
+  return (await mayPlay(lesson)) ? lesson : null;
+}
+
+async function mayPlay(lesson: PlayableLesson): Promise<boolean> {
+  if (lesson.kind === "VIDEO" && lesson.status === "PUBLISHED") return true;
+  if (lesson.kind === "QUESTIONS") {
+    const live = await db.trailLeg.count({ where: { lessonId: lesson.id, trail: { status: "PUBLISHED" } } });
+    if (live > 0) return true;
   }
-  return lesson;
+  const instructor = await currentInstructor();
+  return instructor?.id === lesson.ownerId;
 }
 
 function parseSkips(value: unknown): SkipSegment[] {
@@ -73,7 +88,7 @@ function parseSkips(value: unknown): SkipSegment[] {
   );
 }
 
-function clipPositionOf(lesson: PlayableLesson, clipId: string): number {
+function clipPositionOf(lesson: PlayableLesson, clipId: string | null): number {
   return lesson.clips.find((c) => c.id === clipId)?.position ?? 0;
 }
 

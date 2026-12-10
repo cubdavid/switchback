@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   completeLesson,
@@ -37,7 +39,13 @@ const TICK_MS = 250;
 const SAVE_MS = 10_000;
 const SETTLE_MS = 1_000;
 
-type Props = { lesson: LessonView; visitor: Visitor; fakePlayer: boolean };
+type Props = {
+  lesson: LessonView;
+  visitor: Visitor;
+  fakePlayer: boolean;
+  /** Set when the lesson plays as a section of a Trail: where to go after it is complete */
+  trail?: { nextHref: string | null; overviewHref: string };
+};
 
 /** Where a clip should start when its player loads. */
 type ClipLoad = { index: number; startSec: number; furthest: number; autoplay: boolean; nonce: number };
@@ -85,7 +93,9 @@ function engineInteractions(session: SessionState, clip: ClipView): EngineIntera
     });
 }
 
-export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
+export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
+  const router = useRouter();
+  const inTrail = Boolean(trail);
   const [session, setSession] = useState<SessionState | null>(
     visitor.kind === "active" ? visitor.session : null,
   );
@@ -208,11 +218,13 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
       setSession(done);
       announce("Lesson complete. Your score is in the panel.");
       outlineRef.current?.focus();
+      // Inside a Trail the section list and the combined score come from the server.
+      if (inTrail) router.refresh();
     } else {
       // `endedRef` stays set so the loop does not retry on its own. The alert offers a retry.
       setCompleteFailed(true);
     }
-  }, [lesson, announce, persist]);
+  }, [lesson, announce, persist, inTrail, router]);
 
   /** The largest forward move that still counts as watching, given how long the timer slept. */
   const maxStep = useCallback(() => {
@@ -633,6 +645,14 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
                     </ul>
                   </div>
                 )}
+                {trail && (
+                  <Link
+                    href={trail.nextHref ?? trail.overviewHref}
+                    className="self-start rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    {trail.nextHref ? "Next section" : "Back to the Trail overview"}
+                  </Link>
+                )}
                 {session.canRetake && (
                   <div className="flex flex-col gap-1.5">
                     <Button
@@ -691,10 +711,12 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
                   );
                 })}
               </ol>
-              <p className="text-sm text-muted-foreground">
-                Signed in as {session.learnerName}.{" "}
-                <NotYou name={session.learnerName} onLeave={handleLeave} />
-              </p>
+              {!inTrail && (
+                <p className="text-sm text-muted-foreground">
+                  Signed in as {session.learnerName}.{" "}
+                  <NotYou name={session.learnerName} onLeave={handleLeave} />
+                </p>
+              )}
             </section>
           </>
         )}

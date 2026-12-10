@@ -409,7 +409,7 @@ function usePolling<T>(load: () => Promise<T>, everyMs = 5000): [T | undefined, 
   return [data, refresh];
 }
 
-function PollChart({
+export function PollChart({
   interactionId,
   choices,
   mine,
@@ -451,7 +451,7 @@ function PollChart({
   );
 }
 
-function Discussion({ interactionId, api }: { interactionId: string; api: CardApi }) {
+export function Discussion({ interactionId, api }: { interactionId: string; api: CardApi }) {
   const [view, refresh] = usePolling(() => api.discussion(interactionId));
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<PostView | null>(null);

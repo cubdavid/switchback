@@ -144,6 +144,99 @@ async function createLesson(
   }
 }
 
+/** A Trail with every kind of section, locked to run in order. */
+async function seedTrail(ownerId: string) {
+  await db.learner.deleteMany({ where: { email: { endsWith: "@trail.test" } } });
+  await db.trail.deleteMany({ where: { shareSlug: "e2e-trail" } });
+  await db.lesson.deleteMany({ where: { shareSlug: { in: ["e2e-trail-quiz", "e2e-trail-talk"] } } });
+  await createLesson(ownerId, "e2e-trail-video", "E2E Trail video", { allowSkipAhead: true }, [
+    {
+      durationSec: 3,
+      items: [
+        {
+          timeSec: 1,
+          type: "MULTIPLE_CHOICE",
+          prompt: "<p>Video section question.</p>",
+          config: {
+            choices: [
+              { id: "a", html: "Right", correct: true },
+              { id: "b", html: "Wrong", correct: false },
+            ],
+          },
+        },
+      ],
+    },
+  ]);
+  const video = await db.lesson.findUniqueOrThrow({ where: { shareSlug: "e2e-trail-video" } });
+
+  const questions = async (slug: string, title: string, items: Omit<Item, "timeSec">[]) => {
+    const lesson = await db.lesson.create({
+      data: { ownerId, kind: "QUESTIONS", title, shareSlug: slug, settings: { allowRetakes: true } },
+    });
+    for (const [position, item] of items.entries()) {
+      await db.interaction.create({
+        data: {
+          lessonId: lesson.id,
+          timeSec: 0,
+          position,
+          type: item.type,
+          prompt: item.prompt,
+          config: parseInteractionConfig(item.type, item.config),
+          points: DEFAULT_POINTS[item.type],
+          maxAttempts: item.maxAttempts ?? 1,
+          feedback: item.feedback,
+        },
+      });
+    }
+    return lesson;
+  };
+  const quiz = await questions("e2e-trail-quiz", "Check your reading", [
+    {
+      type: "MULTIPLE_CHOICE",
+      prompt: "<p>Which zone lines a stream?</p>",
+      config: {
+        choices: [
+          { id: "a", html: "Riparian", correct: true },
+          { id: "b", html: "Alpine", correct: false, feedback: "E2E-SECRET-TRAIL-FEEDBACK" },
+        ],
+      },
+      maxAttempts: 2,
+    },
+    {
+      type: "FREE_RESPONSE",
+      prompt: "<p>Describe one benefit of stream shade.</p>",
+      config: { rubric: "E2E-SECRET-TRAIL-RUBRIC" },
+    },
+  ]);
+  const talk = await questions("e2e-trail-talk", "Share a field note", [
+    { type: "DISCUSSION", prompt: "<p>What did you notice outside?</p>", config: {} },
+  ]);
+
+  await db.trail.create({
+    data: {
+      ownerId,
+      title: "E2E Trail",
+      description: "A short unit on streams.",
+      status: "PUBLISHED",
+      shareSlug: "e2e-trail",
+      settings: { inOrder: true },
+      legs: {
+        create: [
+          {
+            position: 0,
+            type: "TEXT_PAGE",
+            title: "Read first",
+            content: { html: "<p>Streams carry water downhill. <strong>Shade keeps them cool.</strong></p>" },
+          },
+          { position: 1, type: "VIDEO_LESSON", title: "Watch the stream", lessonId: video.id },
+          { position: 2, type: "QUIZ", title: "Check your reading", lessonId: quiz.id },
+          { position: 3, type: "DISCUSSION", title: "Share a field note", lessonId: talk.id },
+        ],
+      },
+    },
+  });
+}
+
 /** A lesson with stored learner work, for the gradebook tests. */
 async function seedGrades(ownerId: string) {
   await db.learner.deleteMany({ where: { email: { endsWith: "@grades.test" } } });
@@ -254,7 +347,8 @@ async function run() {
     data: { ownerId: owner.id, title: "E2E draft", status: "DRAFT", shareSlug: "e2e-draft" },
   });
   await seedGrades(owner.id);
-  console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft, /l/e2e-grades");
+  await seedTrail(owner.id);
+  console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft, /l/e2e-grades, /t/e2e-trail");
 }
 
 run()

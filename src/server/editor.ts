@@ -44,7 +44,7 @@ export async function dashboardData(instructor: Instructor): Promise<DashboardDa
       select: { id: true, name: true },
     }),
     db.lesson.findMany({
-      where: { ownerId: instructor.id, archivedAt: null },
+      where: { ownerId: instructor.id, archivedAt: null, kind: "VIDEO" },
       orderBy: { title: "asc" },
       select: {
         id: true,
@@ -116,7 +116,7 @@ export async function moveLesson(
 ): Promise<Simple> {
   if (!(await ownFolder(instructor, folderId))) return fail("That folder no longer exists.");
   const { count } = await db.lesson.updateMany({
-    where: { id: lessonId, ownerId: instructor.id, archivedAt: null },
+    where: { id: lessonId, ownerId: instructor.id, archivedAt: null, kind: "VIDEO" },
     data: { folderId },
   });
   return count ? { ok: true } : fail("That lesson no longer exists.");
@@ -157,6 +157,7 @@ const editorInclude = {
     orderBy: [{ timeSec: "asc" }, { position: "asc" }],
     include: { _count: { select: { responses: { where: { attempt: REAL_LEARNER } } } } },
   },
+  trailLegs: { take: 1, select: { type: true, trail: { select: { id: true, title: true } } } },
   _count: { select: { attempts: { where: REAL_LEARNER } } },
 } satisfies Prisma.LessonInclude;
 
@@ -175,8 +176,11 @@ async function toEditorLesson(instructor: Instructor, lesson: LessonRow): Promis
     orderBy: [{ position: "asc" }, { name: "asc" }],
     select: { id: true, name: true },
   });
+  const leg = lesson.kind === "QUESTIONS" ? lesson.trailLegs[0] : undefined;
   return {
     id: lesson.id,
+    kind: lesson.kind,
+    trail: leg ? { id: leg.trail.id, title: leg.trail.title, legType: leg.type } : null,
     title: lesson.title,
     description: lesson.description ?? "",
     status: lesson.status,
@@ -204,7 +208,7 @@ async function toEditorLesson(instructor: Instructor, lesson: LessonRow): Promis
     })),
     interactions: lesson.interactions.map((i) => ({
       id: i.id,
-      clipId: i.clipId,
+      clipId: i.clipId ?? "",
       timeSec: i.timeSec,
       type: i.type,
       prompt: i.prompt,
@@ -264,7 +268,7 @@ export async function setStatus(
   status: "DRAFT" | "PUBLISHED",
 ): Promise<LessonResult> {
   const lesson = await ownLesson(instructor, lessonId);
-  if (!lesson) return fail(GONE);
+  if (!lesson || lesson.kind !== "VIDEO") return fail(GONE);
   if (status === "PUBLISHED" && lesson.clips.length === 0) return fail("Add a video before publishing.");
   await db.lesson.update({ where: { id: lesson.id }, data: { status } });
   return fresh(instructor, lessonId);
@@ -340,7 +344,7 @@ export async function copyLesson(
   lessonId: string,
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const lesson = await db.lesson.findFirst({
-    where: { id: lessonId, ownerId: instructor.id, archivedAt: null },
+    where: { id: lessonId, ownerId: instructor.id, archivedAt: null, kind: "VIDEO" },
     select: { id: true, title: true, folderId: true },
   });
   if (!lesson) return fail(GONE);
@@ -356,7 +360,8 @@ export async function copyLesson(
  */
 export async function removeLesson(instructor: Instructor, lessonId: string): Promise<Simple> {
   const lesson = await ownLesson(instructor, lessonId);
-  if (!lesson) return fail(GONE);
+  // The questions of a Trail section are removed with their section, not from here.
+  if (!lesson || lesson.kind !== "VIDEO") return fail(GONE);
   if (lesson._count.attempts > 0) {
     await db.lesson.update({ where: { id: lesson.id }, data: { archivedAt: new Date(), copyToken: null } });
   } else {
@@ -373,7 +378,7 @@ export async function setCopyLink(
   enabled: boolean,
 ): Promise<LessonResult> {
   const { count } = await db.lesson.updateMany({
-    where: { id: lessonId, ownerId: instructor.id, archivedAt: null },
+    where: { id: lessonId, ownerId: instructor.id, archivedAt: null, kind: "VIDEO" },
     data: { copyToken: enabled ? randomBytes(24).toString("base64url") : null },
   });
   return count ? fresh(instructor, lessonId) : fail(GONE);
@@ -585,11 +590,12 @@ export async function saveInteraction(
 ): Promise<LessonResult & { savedId?: string }> {
   const lesson = await ownLesson(instructor, lessonId);
   if (!lesson) return fail(GONE);
-  const checked = validateInteraction(draft, { clips: bounds(lesson), appHost });
+  const noVideo = lesson.kind === "QUESTIONS";
+  const checked = validateInteraction(draft, { clips: bounds(lesson), appHost, noVideo });
   if (!checked.ok) return checked;
   const data = checked.data;
   const fields = {
-    clipId: data.clipId,
+    clipId: data.clipId || null,
     timeSec: data.timeSec,
     prompt: data.prompt,
     config: data.config as Prisma.InputJsonValue,
@@ -609,8 +615,9 @@ export async function saveInteraction(
     if (lesson.interactions.length >= MAX_INTERACTIONS) {
       return fail(`A lesson holds up to ${MAX_INTERACTIONS} interactions.`);
     }
+    // In a section with no video every question shares time zero, so position is the order.
     const sameTime = lesson.interactions.filter(
-      (i) => i.clipId === data.clipId && i.timeSec === data.timeSec,
+      (i) => (i.clipId ?? "") === data.clipId && i.timeSec === data.timeSec,
     );
     const created = await db.interaction.create({
       data: {
@@ -644,6 +651,26 @@ export async function moveInteraction(
     where: { id: interaction.id },
     data: { timeSec: Math.round(timeSec * 10) / 10 },
   });
+  return fresh(instructor, lessonId);
+}
+
+/** Changes the order of the questions in a Trail section (a lesson with no video). */
+export async function moveQuestion(
+  instructor: Instructor,
+  lessonId: string,
+  interactionId: string,
+  direction: -1 | 1,
+): Promise<LessonResult> {
+  const lesson = await ownLesson(instructor, lessonId);
+  if (!lesson || lesson.kind !== "QUESTIONS") return fail(GONE);
+  const ids = lesson.interactions.map((i) => i.id);
+  const from = ids.indexOf(interactionId);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= ids.length) return fresh(instructor, lessonId);
+  [ids[from], ids[to]] = [ids[to], ids[from]];
+  await db.$transaction(
+    ids.map((id, position) => db.interaction.update({ where: { id }, data: { position } })),
+  );
   return fresh(instructor, lessonId);
 }
 
@@ -722,11 +749,21 @@ export async function preparePreview(
   lessonId: string,
 ): Promise<{ ok: true; learnerId: string; shareSlug: string } | { ok: false; error: string }> {
   const lesson = await db.lesson.findFirst({
-    where: { id: lessonId, ownerId: instructor.id, archivedAt: null },
+    where: { id: lessonId, ownerId: instructor.id, archivedAt: null, kind: "VIDEO" },
     select: { id: true, shareSlug: true },
   });
   if (!lesson) return fail(GONE);
-  const learner =
+  const learner = await previewLearner(instructor);
+  await db.$transaction([
+    db.discussionPost.deleteMany({ where: { learnerId: learner.id, interaction: { lessonId: lesson.id } } }),
+    db.attempt.deleteMany({ where: { learnerId: learner.id, lessonId: lesson.id } }),
+  ]);
+  return { ok: true, learnerId: learner.id, shareSlug: lesson.shareSlug };
+}
+
+/** Finds or creates the instructor's preview learner. */
+export async function previewLearner(instructor: Instructor): Promise<{ id: string }> {
+  return (
     (await db.learner.findFirst({
       where: { isPreview: true, email: instructor.email },
       select: { id: true },
@@ -738,10 +775,6 @@ export async function preparePreview(
         name: `${instructor.name ?? "Instructor"} (preview)`,
       },
       select: { id: true },
-    }));
-  await db.$transaction([
-    db.discussionPost.deleteMany({ where: { learnerId: learner.id, interaction: { lessonId: lesson.id } } }),
-    db.attempt.deleteMany({ where: { learnerId: learner.id, lessonId: lesson.id } }),
-  ]);
-  return { ok: true, learnerId: learner.id, shareSlug: lesson.shareSlug };
+    }))
+  );
 }

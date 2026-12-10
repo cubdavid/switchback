@@ -78,6 +78,8 @@ export function InteractionForm(props: Props) {
   const id = useId();
   const type = draft.type;
   const graded = AUTO_GRADED.includes(type);
+  // Questions in a Trail section have no video: no timestamp and no jumps.
+  const noVideo = clips.length === 0;
 
   const change = (patch: Partial<InteractionDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -123,13 +125,15 @@ export function InteractionForm(props: Props) {
         </p>
       )}
 
-      <TimeField
-        label="Time in the video"
-        value={draft.timeSec}
-        onChange={(seconds) => change({ timeSec: seconds ?? 0 })}
-        getVideoTime={getVideoTime}
-        help="The video pauses here and shows this to the learner."
-      />
+      {!noVideo && (
+        <TimeField
+          label="Time in the video"
+          value={draft.timeSec}
+          onChange={(seconds) => change({ timeSec: seconds ?? 0 })}
+          getVideoTime={getVideoTime}
+          help="The video pauses here and shows this to the learner."
+        />
+      )}
 
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium" id={`${id}-prompt`}>
@@ -202,7 +206,7 @@ export function InteractionForm(props: Props) {
                     />
                   </div>
                 )}
-                {type !== "CHECK_ALL" && (
+                {type !== "CHECK_ALL" && !noVideo && (
                   <JumpField
                     label={`Jump when a learner picks choice ${n}`}
                     value={choice.jumpTo}
@@ -425,7 +429,7 @@ export function InteractionForm(props: Props) {
         />
       </fieldset>
 
-      {graded && (
+      {graded && !noVideo && (
         <fieldset className="flex flex-col gap-3">
           <legend className="text-sm font-medium">Jumps (optional)</legend>
           <p className="text-sm text-muted-foreground">
