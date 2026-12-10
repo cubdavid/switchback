@@ -118,17 +118,32 @@ Stage 3, gradebook and analytics:
   gradebook import layout.
 - Learners see instructor comments on the Lesson complete panel.
 - Logic lives in `src/lib/gradebook/` (tested) and `src/server/gradebook.ts`.
-- 134 unit tests and 18 end-to-end tests.
+- 136 unit tests and 18 end-to-end tests.
+- Fresh-eyes review done. No cross-instructor access found. Fixed: a second sign-in with a
+  classmate's email replaced a finished grade, the Canvas file exported partial scores, a comment
+  alone created a score override, zero-point Free Responses stuck in the queue, focus loss after
+  saving a grade, repeated labels.
+
+Deferred from the Stage 3 review:
+
+- `Attempt.score` is rewritten outside a transaction by grading and by the player. The gradebook
+  and the player both compute totals live, so nothing reads a stale value today. Add a
+  transaction with a per-attempt lock before LTI grade passback (Stage 7) reads the column.
+- Check the Canvas import file against a real Canvas course in Stage 5.
+- A manual score above the points stays when the instructor later lowers the points.
 
 Gradebook rules worth knowing:
 
 - People are matched by email (lower case). A learner who opens the link in a second browser
   shows as one row with a note.
-- The newest attempt is the grade of record, because a retake resets the score.
+- The newest completed attempt is the grade of record. A retake replaces the score once the
+  learner finishes the retake. An attempt in progress counts only when nothing is finished.
 - Instructor previews never show.
 - Answers to removed interactions stay stored and are left out of scores.
 - CSV cells that start with =, +, - or @ get a leading apostrophe, so a spreadsheet never runs
   learner text as a formula.
+- The Canvas file leaves the score empty for a learner who has not finished or still waits on a
+  grade, so an import never lowers a Canvas grade.
 - The Canvas file puts the learner email in SIS Login ID. Canvas matches rows by ID, SIS User ID
   or SIS Login ID, so the match depends on how the school sets login IDs. Stage 5 adds matching
   against a Canvas gradebook export.

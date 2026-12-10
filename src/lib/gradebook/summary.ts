@@ -8,9 +8,12 @@ export function responseScore(r: { autoScore: number | null; manualScore: number
   return r.manualScore ?? r.autoScore;
 }
 
-/** A free response that the learner answered and the instructor has not graded. */
-export function needsGrading(type: InteractionTypeName, r: { manualScore: number | null }): boolean {
-  return type === "FREE_RESPONSE" && r.manualScore === null;
+/** A scored free response that the learner answered and the instructor has not graded. */
+export function needsGrading(
+  interaction: { type: InteractionTypeName; points: number },
+  r: { manualScore: number | null },
+): boolean {
+  return interaction.type === "FREE_RESPONSE" && interaction.points > 0 && r.manualScore === null;
 }
 
 /** Score, points possible and ungraded count for one attempt. Archived interactions are left out. */
@@ -25,7 +28,7 @@ export function attemptTotals(
     const interaction = live.get(r.interactionId);
     if (!interaction) continue;
     score += responseScore(r) ?? 0;
-    if (needsGrading(interaction.type, r)) ungraded++;
+    if (needsGrading(interaction, r)) ungraded++;
   }
   return {
     score: roundScore(score),
@@ -84,8 +87,8 @@ export type RawAttempt = Omit<GbAttempt, "order"> & {
 
 /**
  * Groups attempts into one row per person. People are matched by email, because a learner who
- * opens the share link in a new browser gets a new learner record. The newest attempt is the
- * grade of record (a retake resets the score).
+ * opens the share link in a new browser gets a new learner record. See countedAttempt for the
+ * grade of record.
  */
 export function groupLearners(attempts: RawAttempt[]): GbLearner[] {
   const groups = new Map<string, { rows: RawAttempt[]; ids: Set<string> }>();
@@ -98,7 +101,9 @@ export function groupLearners(attempts: RawAttempt[]): GbLearner[] {
   }
   const learners: GbLearner[] = [];
   for (const [key, group] of groups) {
-    const rows = [...group.rows].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    const rows = [...group.rows].sort(
+      (a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id),
+    );
     const latest = rows[rows.length - 1];
     learners.push({
       key,
@@ -122,9 +127,14 @@ export function groupLearners(attempts: RawAttempt[]): GbLearner[] {
   return learners.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
-/** The attempt that counts for a learner: the newest one. */
+/**
+ * The attempt that counts for a learner: the newest completed one. An attempt still in progress
+ * counts only when nothing is completed. So a retake replaces the score once it is finished, and
+ * a second sign-in with the same email cannot wipe a finished score by merely starting.
+ */
 export function countedAttempt(learner: GbLearner): GbAttempt {
-  return learner.attempts[learner.attempts.length - 1];
+  const completed = learner.attempts.filter((a) => a.completed);
+  return completed[completed.length - 1] ?? learner.attempts[learner.attempts.length - 1];
 }
 
 type RawAnswer = {

@@ -25,6 +25,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/dashboard/le
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${slug}-${canvas ? "canvas-import" : "attempts"}.csv"`,
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

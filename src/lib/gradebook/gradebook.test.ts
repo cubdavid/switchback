@@ -42,6 +42,12 @@ describe("attemptTotals", () => {
     ]);
     expect(totals).toEqual({ score: 0.5, maxScore: 4, ungraded: 1 });
   });
+  it("leaves a zero-point free response out of the ungraded count", () => {
+    const free = [{ id: "q", type: "FREE_RESPONSE" as const, points: 0 }];
+    expect(attemptTotals(free, [{ interactionId: "q", autoScore: null, manualScore: null }]).ungraded).toBe(
+      0,
+    );
+  });
   it("stops counting a free response as ungraded once it has a manual score, even zero", () => {
     const totals = attemptTotals(interactions, [{ interactionId: "q2", autoScore: null, manualScore: 0 }]);
     expect(totals).toEqual({ score: 0, maxScore: 4, ungraded: 0 });
@@ -114,6 +120,21 @@ describe("groupLearners", () => {
     ]);
     expect(countedAttempt(ada).id).toBe("late");
   });
+  it("counts the newest completed attempt and falls back to one in progress", () => {
+    const [ada] = groupLearners([
+      raw({ id: "done" }),
+      raw({
+        id: "started",
+        learnerId: "l2",
+        startedAt: "2026-12-05T10:00:00.000Z",
+        completed: false,
+        completedAt: null,
+      }),
+    ]);
+    expect(countedAttempt(ada).id).toBe("done");
+    const [solo] = groupLearners([raw({ id: "only", completed: false, completedAt: null })]);
+    expect(countedAttempt(solo).id).toBe("only");
+  });
 });
 
 describe("questionStats", () => {
@@ -143,6 +164,8 @@ describe("csv", () => {
     expect(csvCell("=SUM(A1)")).toBe("'=SUM(A1)");
     expect(csvCell("-5 degrees")).toBe("'-5 degrees");
     expect(csvCell(-5)).toBe("-5");
+    expect(csvCell("-5")).toBe("-5");
+    expect(csvCell("+3.5")).toBe("+3.5");
     expect(csvCell(null)).toBe("");
     expect(
       toCsv([
@@ -206,14 +229,18 @@ describe("csv", () => {
     expect(lines).toHaveLength(3);
     expect(lines[0]).toContain("Q1 Which process? (answer)");
     expect(lines[1]).toBe(
-      "Ada Lovelace,ada@example.edu,1,no,Completed,2026-12-01 10:00:00,2026-12-01 10:10:00,10,3,4,75,0,'=cmd,1,",
+      "Ada Lovelace,ada@example.edu,1,yes,Completed,2026-12-01 10:00:00,2026-12-01 10:10:00,10,3,4,75,0,'=cmd,1,",
     );
-    expect(lines[2]).toContain(",2,yes,In progress,");
+    expect(lines[2]).toContain(",2,no,In progress,");
   });
   it("writes the Canvas import layout with the counted attempt", () => {
     expect(canvasCsv(gradebook)).toBe(
-      'Student,ID,SIS User ID,SIS Login ID,Section,Carbon cycle\r\n    Points Possible,,,,,4\r\n"Lovelace, Ada",,,ada@example.edu,,0\r\n',
+      'Student,ID,SIS User ID,SIS Login ID,Section,Carbon cycle\r\n    Points Possible,,,,,4\r\n"Lovelace, Ada",,,ada@example.edu,,3\r\n',
     );
+    // Not final yet: the cell stays empty, and a trailing "(12)" cannot pass as an assignment ID.
+    const open = { ...gradebook, title: "Week 3 (12)", learners: groupLearners([raw({ ungraded: 1 })]) };
+    expect(canvasCsv(open)).toContain("Section,Week 3 [12]\r\n");
+    expect(canvasCsv(open)).toContain('"Lovelace, Ada",,,ada@example.edu,,\r\n');
   });
 });
 

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { SCORED } from "@/lib/editor/defaults";
 import {
   attemptTotals,
+  countedAttempt,
   describeAnswer,
   groupLearners,
   questionStats,
@@ -118,8 +119,8 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
   });
 
   const learners = groupLearners(raw);
-  // Question numbers come from each learner's counted (newest) attempt.
-  const counted = new Set(learners.map((l) => l.attempts[l.attempts.length - 1].id));
+  // Question numbers come from each learner's counted attempt.
+  const counted = new Set(learners.map((l) => countedAttempt(l).id));
   const answers = lesson.attempts
     .filter((a) => counted.has(a.id))
     .flatMap((a) => a.responses.filter((r) => byId.has(r.interactionId)));
@@ -192,6 +193,8 @@ export async function gradeResponse(
     select: {
       id: true,
       attemptId: true,
+      autoScore: true,
+      manualScore: true,
       interaction: { select: { type: true, points: true, archivedAt: true } },
     },
   });
@@ -204,12 +207,16 @@ export async function gradeResponse(
       return fail(`Enter a score from 0 to ${points}.`);
     }
   }
+  let manualScore = score === null ? null : roundScore(score);
+  // A score equal to the automatic one is no override. Storing it would pin the score and hide
+  // a better later try by the learner.
+  if (type !== "FREE_RESPONSE" && manualScore === (response.autoScore ?? 0)) manualScore = null;
   await db.response.update({
     where: { id: response.id },
     data: {
-      manualScore: score === null ? null : roundScore(score),
+      manualScore,
       graderComment: cleanComment(input?.comment),
-      gradedAt: new Date(),
+      ...(manualScore !== response.manualScore ? { gradedAt: manualScore === null ? null : new Date() } : {}),
     },
   });
   await recompute(lessonId, [response.attemptId]);

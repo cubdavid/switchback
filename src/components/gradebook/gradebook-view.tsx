@@ -24,7 +24,12 @@ const fieldClass =
 const th = "px-3 py-2 text-left font-medium";
 const td = "px-3 py-2 align-top";
 
-type Grade = (work: () => Promise<GradebookResult>, done: string, onFail?: (message: string) => void) => void;
+type Grade = (
+  work: () => Promise<GradebookResult>,
+  done: string,
+  onFail?: (message: string) => void,
+  after?: (book: Gradebook) => void,
+) => void;
 
 const minutes = (seconds: number) => {
   const m = Math.round(seconds / 60);
@@ -48,7 +53,7 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
   const [notice, setNotice] = useState("");
   const detailRef = useRef<HTMLHeadingElement>(null);
 
-  const grade: Grade = (work, done, onFail = setError) => {
+  const grade: Grade = (work, done, onFail = setError, after) => {
     setError(null);
     startTransition(async () => {
       const result = await work().catch((): GradebookResult => ({
@@ -58,6 +63,7 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
       if (!result.ok) return onFail(result.error);
       setBook(result.gradebook);
       setNotice((old) => (old === done ? `${done} ` : done));
+      after?.(result.gradebook);
     });
   };
 
@@ -116,12 +122,18 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
         </div>
       </div>
 
+      <p className="text-sm text-muted-foreground">
+        The grade of record is the newest completed attempt. The Canvas file leaves the score empty for a
+        learner who has not finished or still waits on a grade, so an import never lowers a Canvas grade.
+        Canvas matches rows by SIS Login ID, filled here with the learner’s email.
+      </p>
+
       <nav aria-label="Gradebook sections" className="flex gap-1 border-b">
         {SECTIONS.map((s) => (
           <button
             key={s.key}
             type="button"
-            aria-current={section === s.key ? "page" : undefined}
+            aria-current={section === s.key ? "true" : undefined}
             onClick={() => setSection(s.key)}
             className={`-mb-px rounded-t-md border-b-2 px-4 py-2 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
               section === s.key
@@ -156,7 +168,7 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
           <div className="overflow-x-auto rounded-lg border bg-card">
             <table className="w-full min-w-[720px] text-sm">
               <caption className="sr-only">
-                One row per learner. The score comes from the newest attempt.
+                One row per learner. The score comes from the newest completed attempt.
               </caption>
               <thead className="border-b bg-muted/50">
                 <tr>
@@ -279,6 +291,7 @@ function LearnerDetail({
               <option key={a.id} value={a.id}>
                 Attempt {a.order}: {a.score} / {a.maxScore}
                 {a === countedAttempt(learner) ? " (counts for the grade)" : ""}
+                {a.completed ? "" : " (in progress)"}
               </option>
             ))}
           </select>
@@ -294,7 +307,7 @@ function LearnerDetail({
           "Not completed yet."
         )}{" "}
         {minutes(attempt.timeSpentSec)} in the lesson. Score {attempt.score} / {attempt.maxScore}.
-        {!isCounted && " An older attempt. The newest attempt counts for the grade."}
+        {!isCounted && " This attempt does not count. The newest completed attempt sets the grade."}
       </p>
       <ol className="flex flex-col gap-3">
         {interactions.map((interaction, index) => {
@@ -304,7 +317,8 @@ function LearnerDetail({
               <QuestionHead interaction={interaction} number={index + 1} />
               {response ? (
                 <ResponseBlock
-                  key={`${response.id}:${response.manualScore}:${response.comment}`}
+                  key={response.id}
+                  number={index + 1}
                   interaction={interaction}
                   response={response}
                   who={learner.name}
@@ -342,13 +356,18 @@ function QuestionHead({ interaction, number }: { interaction: GbInteraction; num
 
 /** One answer with its score. Scored types get a score box and a comment box. */
 function ResponseBlock({
+  number,
   interaction,
   response,
   who,
   lessonId,
   pending,
   grade,
+  onGraded,
 }: {
+  number: number;
+  /** Runs after a saved grade, for lists where the graded answer leaves the screen */
+  onGraded?: () => void;
   interaction: GbInteraction;
   response: GbResponse;
   who: string;
@@ -362,7 +381,7 @@ function ResponseBlock({
   const [score, setScore] = useState(current === null ? "" : String(current));
   const [comment, setComment] = useState(response.comment);
   const [problem, setProblem] = useState<string | null>(null);
-  const waiting = needsGrading(interaction.type, response);
+  const waiting = needsGrading(interaction, response);
   const overridden = interaction.type !== "FREE_RESPONSE" && response.manualScore !== null;
 
   return (
@@ -395,12 +414,25 @@ function ResponseBlock({
               () => gradeResponse(lessonId, response.id, { score: value, comment }),
               `Saved the grade for ${who}.`,
               setProblem,
+              (book) => {
+                // Show what is stored now (clearing an override brings back the automatic score).
+                const saved = book.learners
+                  .flatMap((l) => l.attempts)
+                  .flatMap((a) => a.responses)
+                  .find((r) => r.id === response.id);
+                if (saved) {
+                  const now = responseScore(saved);
+                  setScore(now === null ? "" : String(now));
+                  setComment(saved.comment);
+                }
+                onGraded?.();
+              },
             );
           }}
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-score`}>
-              Score for {who} (0 to {interaction.points})
+              Score for {who}, question {number} (0 to {interaction.points})
             </Label>
             <Input
               id={`${id}-score`}
@@ -416,7 +448,9 @@ function ResponseBlock({
             />
           </div>
           <div className="flex min-w-56 flex-1 flex-col gap-1.5">
-            <Label htmlFor={`${id}-comment`}>Comment for {who} (optional)</Label>
+            <Label htmlFor={`${id}-comment`}>
+              Comment for {who}, question {number} (optional)
+            </Label>
             <textarea
               id={`${id}-comment`}
               rows={1}
@@ -447,6 +481,7 @@ function ResponseBlock({
 }
 
 function Queue({ book, pending, grade }: { book: Gradebook; pending: boolean; grade: Grade }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const groups = book.interactions
     .map((interaction, index) => ({
       interaction,
@@ -454,7 +489,7 @@ function Queue({ book, pending, grade }: { book: Gradebook; pending: boolean; gr
       items: book.learners.flatMap((learner) => {
         const attempt = countedAttempt(learner);
         return attempt.responses
-          .filter((r) => r.interactionId === interaction.id && needsGrading(interaction.type, r))
+          .filter((r) => r.interactionId === interaction.id && needsGrading(interaction, r))
           .map((response) => ({ learner, response }));
       }),
     }))
@@ -462,13 +497,23 @@ function Queue({ book, pending, grade }: { book: Gradebook; pending: boolean; gr
 
   if (groups.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed px-3 py-6 text-sm text-muted-foreground">
+      <p
+        ref={(node) => {
+          // The last answer was graded while focus sat inside the list. Keep focus on the page.
+          if (node && document.activeElement === document.body) node.focus();
+        }}
+        tabIndex={-1}
+        className="rounded-lg border border-dashed px-3 py-6 text-sm text-muted-foreground outline-none"
+      >
         Nothing is waiting for a grade. Free Response answers land here as learners submit them.
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-6">
+      <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+        Answers waiting for a grade
+      </h2>
       {groups.map(({ interaction, number, items }) => (
         <section key={interaction.id} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
           <QuestionHead interaction={interaction} number={number} />
@@ -484,6 +529,8 @@ function Queue({ book, pending, grade }: { book: Gradebook; pending: boolean; gr
               <li key={response.id} className="flex flex-col gap-2 rounded-lg border p-3">
                 <p className="text-sm font-medium">{learner.name}</p>
                 <ResponseBlock
+                  number={number}
+                  onGraded={() => headingRef.current?.focus()}
                   interaction={interaction}
                   response={response}
                   who={learner.name}
@@ -546,6 +593,8 @@ function GradeAll({
           step="any"
           className="w-24"
           value={score}
+          aria-invalid={Boolean(problem)}
+          aria-describedby={problem ? `${id}-problem` : undefined}
           onChange={(event) => setScore(event.target.value)}
         />
       </div>
@@ -556,7 +605,7 @@ function GradeAll({
         Covers every attempt, {count} in this list. Change single scores afterward under Learners.
       </p>
       {problem && (
-        <p role="alert" className="w-full text-sm font-medium">
+        <p id={`${id}-problem`} role="alert" className="w-full text-sm font-medium">
           {problem}
         </p>
       )}
@@ -568,7 +617,7 @@ function Questions({ book }: { book: Gradebook }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">
-        Numbers come from each learner’s newest attempt. The average covers scored answers only.
+        Numbers come from each learner’s counted attempt. The average covers scored answers only.
       </p>
       <ol className="flex flex-col gap-3">
         {book.interactions.map((interaction, index) => {

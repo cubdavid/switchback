@@ -55,7 +55,7 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-10 | Preview as learner uses a `Learner` row with `isPreview = true`, cleared on each preview | The preview runs the real player and grading. Counts and gradebooks exclude it |
 | 2026-12-10 | Each interaction has its own Save button. Leaving unsaved work asks first | Clear for the author. No silent loss, no half-saved questions |
 | 2026-12-10 | Instructor sign-in on the deployed site uses Google | Owner choice. Free and needs no email server |
-| 2026-12-10 | Gradebook groups learners by email. The newest attempt is the grade of record | A new browser creates a new learner record. A retake resets the score (owner brief) |
+| 2026-12-10 | Gradebook groups learners by email. The newest completed attempt is the grade of record | A new browser creates a new learner record. A retake resets the score (owner brief) |
 | 2026-12-10 | Question analytics are tables, with no charts | Accessible by default and no chart library |
 
 ## Known platform limits to design around
