@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10, end of Stage 2.
+Last updated: 2026-12-10, end of Stage 3.
 
 ## Done
 
@@ -103,10 +103,40 @@ Deferred from the Stage 2 review (low severity):
 - A double click on Preview may create two preview learners. Preview replaces a learner cookie
   in the same browser.
 
+Stage 3, gradebook and analytics:
+
+- Gradebook at `/dashboard/lessons/[id]/grades`, linked from each dashboard row and the editor.
+- Learners: one row per person with status, score, percent, attempts, time and answers waiting
+  for a grade. Open a learner to read every answer in every attempt.
+- Needs grading: ungraded Free Response answers grouped by question. Grade one with a score and
+  a comment, or give one score to every ungraded answer.
+- Any scored answer takes a manual score and a comment. A manual score beats the automatic one.
+  Clearing the score box returns to the automatic score.
+- Questions: answered count, average and full-credit count per question, plus a table of how
+  many learners picked each choice.
+- Two CSV downloads: every attempt with answers, scores and comments, and a file in the Canvas
+  gradebook import layout.
+- Learners see instructor comments on the Lesson complete panel.
+- Logic lives in `src/lib/gradebook/` (tested) and `src/server/gradebook.ts`.
+- 134 unit tests and 18 end-to-end tests.
+
+Gradebook rules worth knowing:
+
+- People are matched by email (lower case). A learner who opens the link in a second browser
+  shows as one row with a note.
+- The newest attempt is the grade of record, because a retake resets the score.
+- Instructor previews never show.
+- Answers to removed interactions stay stored and are left out of scores.
+- CSV cells that start with =, +, - or @ get a leading apostrophe, so a spreadsheet never runs
+  learner text as a formula.
+- The Canvas file puts the learner email in SIS Login ID. Canvas matches rows by ID, SIS User ID
+  or SIS Login ID, so the match depends on how the school sets login IDs. Stage 5 adds matching
+  against a Canvas gradebook export.
+
 ## Next
 
-Stage 3, gradebook and analytics (grid, grading queue, comments, per-question stats, CSV exports
-including the Canvas-import format).
+Stage 4, Trails (text pages, video lessons, quizzes, discussions, reflections, chapter
+navigation, optional locking, one combined score).
 
 ## How to run
 

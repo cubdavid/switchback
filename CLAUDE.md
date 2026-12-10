@@ -10,19 +10,19 @@ bundled docs in `node_modules/next/dist/docs/` before using a Next.js API.
 
 ## Commands
 
-| Task | Command |
-| --- | --- |
-| Start local Postgres (Docker) | `npm run db:up` |
-| Cloud container setup (system Postgres, .env, migrate, seed) | `bash scripts/cloud-setup.sh` |
-| Apply migrations, create a new one | `npm run db:migrate` |
-| Seed the demo lesson | `npm run db:seed` |
-| Dev server | `npm run dev` |
-| Lint | `npm run lint` |
-| Typecheck | `npm run typecheck` |
-| Unit tests (Vitest) | `npm test` |
-| Production build | `npm run build` |
-| Vercel build (migrate deploy, optional demo seed, build) | `npm run vercel-build` |
-| End-to-end tests (Playwright, needs a build first) | `npm run build && npm run e2e` |
+| Task                                                         | Command                        |
+| ------------------------------------------------------------ | ------------------------------ |
+| Start local Postgres (Docker)                                | `npm run db:up`                |
+| Cloud container setup (system Postgres, .env, migrate, seed) | `bash scripts/cloud-setup.sh`  |
+| Apply migrations, create a new one                           | `npm run db:migrate`           |
+| Seed the demo lesson                                         | `npm run db:seed`              |
+| Dev server                                                   | `npm run dev`                  |
+| Lint                                                         | `npm run lint`                 |
+| Typecheck                                                    | `npm run typecheck`            |
+| Unit tests (Vitest)                                          | `npm test`                     |
+| Production build                                             | `npm run build`                |
+| Vercel build (migrate deploy, optional demo seed, build)     | `npm run vercel-build`         |
+| End-to-end tests (Playwright, needs a build first)           | `npm run build && npm run e2e` |
 
 A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
 
@@ -39,9 +39,11 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
 - `src/server/editor.ts`: server side of the dashboard and editor (ownership checks live here).
   `src/app/dashboard/actions.ts`: the server actions that call it.
 - `src/components/editor/`: lesson editor UI (timeline, interaction form, Tiptap rich text).
+- `src/lib/gradebook/`: gradebook totals, learner grouping, question stats, CSV (tested).
+  `src/server/gradebook.ts`: gradebook queries and grading. `src/components/gradebook/`: the UI.
 - `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
 - `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/dashboard/lessons/[id]`
-  (editor), `/copy/[token]` (colleague copy), `/l/[slug]` (learner lesson).
+  (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/copy/[token]` (colleague copy), `/l/[slug]` (learner lesson).
 - `src/components/ui/`: shadcn/ui components (base-nova style, Base UI primitives).
 - `e2e/`: Playwright tests. They run against the `switchback_test` database with a stand-in video
   player (`E2E_TEST_HOOKS=1`) and the lessons from `prisma/seed-e2e.ts`.
@@ -49,6 +51,7 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
 ## Rules
 
 Product
+
 - Switchback is an original product. Do not copy PlayPosit's name, logo, wording or visual design.
 - YouTube policy: never overlay content on the YouTube player and never hide its controls.
   Interactions show in the side panel (below the player on phones) while the video is paused.
@@ -58,6 +61,7 @@ Product
   labels, live-region announcements, 4.5:1 text contrast.
 
 Data and safety
+
 - FERPA: store only name, email, LMS user ID, answers and scores for learners. Every learner row
   must cascade on Learner delete.
 - Never log answers, tokens, magic links (outside local dev) or secrets. Prisma query logging stays off.
@@ -71,6 +75,7 @@ Data and safety
 - Never deploy to production or change production settings without asking the owner first.
 
 Engineering
+
 - Stack: Next.js App Router, TypeScript, Tailwind 4, shadcn/ui, Prisma 6, PostgreSQL, Auth.js v5,
   Zod 4, Vitest, Playwright. Prefer simple, well-known libraries. Ask before adding a major one.
 - Cache Components is on. Code reading cookies, params or the database must sit inside

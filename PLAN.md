@@ -2,42 +2,42 @@
 
 ## Stages
 
-| # | Stage | Status |
-| --- | --- | --- |
-| 0 | Plan and scaffold | Done |
-| 1 | Learner player: YouTube and Vimeo wrapper, pause at timestamps, side panel, eight interaction types, attempts, feedback, jumps, skip and speed settings, save and resume | Done |
-| 2 | Authoring editor: timeline with drag-to-place markers, interaction editors, rich text and LaTeX, trim, skip segments, clip stitching, preview, folders, copy and share. Also caption upload (.vtt, .srt) and transcript storage (moved up from Stage 9) | Done |
-| 3 | Gradebook and analytics: grid, grading queue, comments, per-question stats, CSV exports including Canvas-import format | Next |
-| 4 | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score | |
-| 5 | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token | |
-| 6 | SCORM 1.2 export of a quiz lesson or Trail | |
-| 7 | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first | |
-| 8 | AI question drafts from transcripts with the Claude API | |
-| 9 | Searchable transcript panel, caption display and a full accessibility audit | |
-| 10 | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report | |
-| 11 | Hardening and deploy: security review, rate limits, backups, privacy page, production deploy with owner approval | |
-| 12 | Optional extras from the Later list, one at a time, only when asked | |
+| #   | Stage                                                                                                                                                                                                                                                   | Status |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 0   | Plan and scaffold                                                                                                                                                                                                                                       | Done   |
+| 1   | Learner player: YouTube and Vimeo wrapper, pause at timestamps, side panel, eight interaction types, attempts, feedback, jumps, skip and speed settings, save and resume                                                                                | Done   |
+| 2   | Authoring editor: timeline with drag-to-place markers, interaction editors, rich text and LaTeX, trim, skip segments, clip stitching, preview, folders, copy and share. Also caption upload (.vtt, .srt) and transcript storage (moved up from Stage 9) | Done   |
+| 3   | Gradebook and analytics: grid, grading queue, comments, per-question stats, CSV exports including Canvas-import format                                                                                                                                  | Done   |
+| 4   | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score                                                                                                                          | Next   |
+| 5   | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token                                                                                       |        |
+| 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              |        |
+| 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    |        |
+| 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 |        |
+| 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             |        |
+| 10  | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report                                                                                                                |        |
+| 11  | Hardening and deploy: security review, rate limits, backups, privacy page, production deploy with owner approval                                                                                                                                        |        |
+| 12  | Optional extras from the Later list, one at a time, only when asked                                                                                                                                                                                     |        |
 
 Later list: Live mode, learner-created lessons with peer feedback, playlists with certificates,
 video file uploads, Kaltura or Panopto sources.
 
 ## Decisions
 
-| Date | Decision | Why |
-| --- | --- | --- |
-| 2026-12-10 | LTI 1.3 as a small in-house implementation on `jose`, no ltijs | ltijs needs MongoDB and an Express server. Neither fits Next.js on Vercel |
-| 2026-12-10 | SCORM 1.2, thin online wrapper | Most widely supported version. YouTube and Vimeo need internet anyway. Answers stay in our database so the gradebook keeps working |
-| 2026-12-10 | Captions upload and transcript storage move to Stage 2 | AI drafts in Stage 8 need transcripts |
-| 2026-12-10 | Accessibility is built into every stage. Stage 9 is the audit | Retrofitting costs more |
-| 2026-12-10 | Instructor sign-in limited to `INSTRUCTOR_EMAILS` | Only the owner signs in at launch. Each lesson still has an owner, so opening sign-up later needs no migration |
-| 2026-12-10 | Hosting: Vercel Hobby plus Supabase Free (Postgres and Storage) | Owner has accounts. Must stay free |
-| 2026-12-10 | Prisma 6, not 8 | npm `latest` is a release candidate of 8. Version 6 is stable and supported by the Auth.js adapter |
-| 2026-12-10 | Cache Components stays on (the Next.js 16 scaffold default) | Becomes the only mode in the next major version |
-| 2026-12-10 | Fonts from the `geist` npm package | No build-time download from Google Fonts |
-| 2026-12-10 | Live updates by short polling | Vercel has no long-lived WebSockets. Free and simple |
-| 2026-12-10 | Embedded sessions use partitioned cookies plus a signed token fallback | Browsers block third-party cookies inside the Canvas iframe |
-| 2026-12-10 | E2E setup uses `prisma migrate deploy`, never `migrate reset` | Non-destructive. Prisma blocks reset for AI agents |
-| 2026-12-10 | Alpenglow Education brand colors in `src/app/globals.css`: blue `#00578b` (primary), yellow `#fab24d` (accent fills and decoration only) | Supplied by the owner. Yellow fails contrast as text on white |
+| Date       | Decision                                                                                                                                 | Why                                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-10 | LTI 1.3 as a small in-house implementation on `jose`, no ltijs                                                                           | ltijs needs MongoDB and an Express server. Neither fits Next.js on Vercel                                                          |
+| 2026-12-10 | SCORM 1.2, thin online wrapper                                                                                                           | Most widely supported version. YouTube and Vimeo need internet anyway. Answers stay in our database so the gradebook keeps working |
+| 2026-12-10 | Captions upload and transcript storage move to Stage 2                                                                                   | AI drafts in Stage 8 need transcripts                                                                                              |
+| 2026-12-10 | Accessibility is built into every stage. Stage 9 is the audit                                                                            | Retrofitting costs more                                                                                                            |
+| 2026-12-10 | Instructor sign-in limited to `INSTRUCTOR_EMAILS`                                                                                        | Only the owner signs in at launch. Each lesson still has an owner, so opening sign-up later needs no migration                     |
+| 2026-12-10 | Hosting: Vercel Hobby plus Supabase Free (Postgres and Storage)                                                                          | Owner has accounts. Must stay free                                                                                                 |
+| 2026-12-10 | Prisma 6, not 8                                                                                                                          | npm `latest` is a release candidate of 8. Version 6 is stable and supported by the Auth.js adapter                                 |
+| 2026-12-10 | Cache Components stays on (the Next.js 16 scaffold default)                                                                              | Becomes the only mode in the next major version                                                                                    |
+| 2026-12-10 | Fonts from the `geist` npm package                                                                                                       | No build-time download from Google Fonts                                                                                           |
+| 2026-12-10 | Live updates by short polling                                                                                                            | Vercel has no long-lived WebSockets. Free and simple                                                                               |
+| 2026-12-10 | Embedded sessions use partitioned cookies plus a signed token fallback                                                                   | Browsers block third-party cookies inside the Canvas iframe                                                                        |
+| 2026-12-10 | E2E setup uses `prisma migrate deploy`, never `migrate reset`                                                                            | Non-destructive. Prisma blocks reset for AI agents                                                                                 |
+| 2026-12-10 | Alpenglow Education brand colors in `src/app/globals.css`: blue `#00578b` (primary), yellow `#fab24d` (accent fills and decoration only) | Supplied by the owner. Yellow fails contrast as text on white                                                                      |
 
 | 2026-12-10 | Lessons and interactions are archived (`archivedAt`), not deleted, once learners have worked on them | A delete would cascade and erase graded answers |
 | 2026-12-10 | `Attempt` and `TrailAttempt` carry an optional `resourceLinkId` | The same learner may meet the same lesson in two Canvas assignments or courses. Grade passback needs to know which |
@@ -55,6 +55,8 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-10 | Preview as learner uses a `Learner` row with `isPreview = true`, cleared on each preview | The preview runs the real player and grading. Counts and gradebooks exclude it |
 | 2026-12-10 | Each interaction has its own Save button. Leaving unsaved work asks first | Clear for the author. No silent loss, no half-saved questions |
 | 2026-12-10 | Instructor sign-in on the deployed site uses Google | Owner choice. Free and needs no email server |
+| 2026-12-10 | Gradebook groups learners by email. The newest attempt is the grade of record | A new browser creates a new learner record. A retake resets the score (owner brief) |
+| 2026-12-10 | Question analytics are tables, with no charts | Accessible by default and no chart library |
 
 ## Known platform limits to design around
 
