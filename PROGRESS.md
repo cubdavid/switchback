@@ -16,6 +16,10 @@ Stage 0, plan and scaffold:
 - Fresh-eyes review done. Fixes applied in the second Stage 0 commit (auth hardening, schema
   changes for LTI attempts and soft delete, stricter validation, accessibility).
 
+Deploy prep (after Stage 0): `DEPLOY.md` guide, `vercel-build` script, Row Level Security on all
+tables. The owner approved a preview deploy on 2026-12-10. Vercel and Supabase account steps are
+the owner's to do. Sign-in on the deployed site needs SMTP or Google credentials.
+
 ## Next
 
 Stage 1, learner player. Task list is in `PLAN.md` under "Stage 1 tasks".

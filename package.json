@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "vercel-build": "bash scripts/vercel-build.sh",
     "lint": "eslint",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" prisma/seed.ts e2e",
     "typecheck": "next typegen && tsc --noEmit",

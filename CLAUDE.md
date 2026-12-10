@@ -21,6 +21,7 @@ bundled docs in `node_modules/next/dist/docs/` before using a Next.js API.
 | Typecheck | `npm run typecheck` |
 | Unit tests (Vitest) | `npm test` |
 | Production build | `npm run build` |
+| Vercel build (migrate deploy, optional demo seed, build) | `npm run vercel-build` |
 | End-to-end tests (Playwright, needs a build first) | `npm run build && npm run e2e` |
 
 A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
@@ -52,6 +53,8 @@ Data and safety
   must cascade on Learner delete.
 - Never log answers, tokens, magic links (outside local dev) or secrets. Prisma query logging stays off.
 - Encrypt stored secrets with `src/lib/crypto.ts`.
+- Every migration that creates a table must also run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`
+  on the new table (Supabase exposes the public schema through its Data API).
 - Never send interaction configs (correct answers) to the browser. Grade on the server.
 - Never run destructive commands (`migrate reset`, `db push --force-reset`, `DROP`, `TRUNCATE`)
   against anything other than a local or test database. Prisma also blocks these for AI agents
