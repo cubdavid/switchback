@@ -8,9 +8,9 @@ npx prisma migrate deploy
 
 # Set SEED_DEMO=1 in Vercel to add or refresh the demo lesson at /l/demo. The seed only
 # touches the demo lesson of the first INSTRUCTOR_EMAILS address and refuses to replace a
-# demo lesson that has learner attempts.
+# demo lesson that has learner attempts: the build keeps that lesson and carries on.
 if [ "${SEED_DEMO:-}" = "1" ]; then
-  SEED_ALLOW_REMOTE=1 npx tsx prisma/seed.ts
+  SEED_ALLOW_REMOTE=1 SEED_KEEP_ATTEMPTED=1 npx tsx prisma/seed.ts
 fi
 
 npx next build

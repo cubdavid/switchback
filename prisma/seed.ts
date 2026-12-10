@@ -153,6 +153,11 @@ async function main() {
   if (existing && existing.ownerId !== owner.id) {
     throw new Error('The share slug "demo" belongs to another instructor. Nothing changed.');
   }
+  // Deploy builds keep a demo lesson that learners have worked on. Their attempts stay untouched.
+  if (existing && existing._count.attempts > 0 && process.env.SEED_KEEP_ATTEMPTED === "1") {
+    console.log("The demo lesson has learner attempts. Kept as is.");
+    return;
+  }
   if (existing && existing._count.attempts > 0 && process.env.SEED_FORCE !== "1") {
     throw new Error("The demo lesson has learner attempts. Set SEED_FORCE=1 to replace the lesson.");
   }
