@@ -6,7 +6,9 @@ import { redirect } from "next/navigation";
 import { currentInstructor } from "@/auth";
 import type { InteractionDraft } from "@/lib/editor/defaults";
 import type { LessonResult } from "@/lib/editor/types";
+import type { GradebookResult } from "@/lib/gradebook/types";
 import * as editor from "@/server/editor";
+import * as gradebook from "@/server/gradebook";
 import { signInLearner } from "@/server/play";
 
 // Server actions for the dashboard and the lesson editor. Each one checks the instructor
@@ -228,4 +230,30 @@ export async function previewRichText(html: string): Promise<string> {
   if (!me) return "";
   const { renderRichText } = await import("@/lib/richtext");
   return renderRichText(text(html, 20000));
+}
+
+// ---------- Gradebook ----------
+
+export async function gradeResponse(
+  lessonId: string,
+  responseId: string,
+  input: { score: number | null; comment: string },
+): Promise<GradebookResult> {
+  const me = await currentInstructor();
+  if (!me) return SIGNED_OUT;
+  const score = input?.score === null || input?.score === undefined ? null : Number(input.score);
+  return gradebook.gradeResponse(me, text(lessonId, 100), text(responseId, 100), {
+    score,
+    comment: text(input?.comment, 6000),
+  });
+}
+
+export async function gradeAllUngraded(
+  lessonId: string,
+  interactionId: string,
+  score: number,
+): Promise<GradebookResult> {
+  const me = await currentInstructor();
+  if (!me) return SIGNED_OUT;
+  return gradebook.gradeAllUngraded(me, text(lessonId, 100), text(interactionId, 100), Number(score));
 }

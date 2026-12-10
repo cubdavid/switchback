@@ -617,6 +617,22 @@ export function LessonPlayer({ lesson, visitor, fakePlayer }: Props) {
                   {session.attempt.pendingPoints > 0 &&
                     ` ${session.attempt.pendingPoints} of those points wait on your instructor’s grading.`}
                 </p>
+                {session.interactions.some((i) => session.responses[i.id]?.comment) && (
+                  <div className="flex flex-col gap-1">
+                    <h3 className="text-sm font-semibold">Comments from your instructor</h3>
+                    <ul className="flex flex-col gap-1 text-sm">
+                      {session.interactions.map((i, index) => {
+                        const comment = session.responses[i.id]?.comment;
+                        return comment ? (
+                          <li key={i.id} className="whitespace-pre-wrap">
+                            <span className="font-medium">Question {index + 1}: </span>
+                            {comment}
+                          </li>
+                        ) : null;
+                      })}
+                    </ul>
+                  </div>
+                )}
                 {session.canRetake && (
                   <div className="flex flex-col gap-1.5">
                     <Button

@@ -238,6 +238,7 @@ function toResponseView(
       attemptOpen &&
       canRetry(interaction.type, row.tries, interaction.maxAttempts, row.autoScore, interaction.points),
     answer: row.answer,
+    comment: row.graderComment,
   };
 }
 

@@ -257,7 +257,13 @@ export function LessonEditor({ initial, fakePlayer, origin }: Props) {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/dashboard/lessons/${lesson.id}/grades`}
+            className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+          >
+            Grades
+          </Link>
           <Button
             type="button"
             variant="outline"

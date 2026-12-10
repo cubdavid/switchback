@@ -1,0 +1,249 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { SCORED } from "@/lib/editor/defaults";
+import {
+  attemptTotals,
+  describeAnswer,
+  groupLearners,
+  questionStats,
+  type RawAttempt,
+} from "@/lib/gradebook/summary";
+import type { Gradebook, GradebookResult } from "@/lib/gradebook/types";
+import { htmlToText } from "@/lib/html-text";
+import { roundScore } from "@/lib/player/grading";
+import { renderRichText } from "@/lib/richtext";
+import type { Instructor } from "./editor";
+
+// Server side of the gradebook. Every function checks that the instructor owns the lesson.
+// Preview learners (an instructor trying their own lesson) never appear here.
+
+const GONE = "This lesson no longer exists.";
+const fail = (error: string) => ({ ok: false as const, error });
+const MAX_COMMENT = 5000;
+
+export async function getGradebook(instructor: Instructor, lessonId: string): Promise<Gradebook | null> {
+  const lesson = await db.lesson.findFirst({
+    where: { id: lessonId, ownerId: instructor.id, archivedAt: null },
+    select: {
+      id: true,
+      title: true,
+      shareSlug: true,
+      clips: { orderBy: { position: "asc" }, select: { id: true } },
+      interactions: {
+        where: { archivedAt: null },
+        select: {
+          id: true,
+          clipId: true,
+          timeSec: true,
+          position: true,
+          type: true,
+          prompt: true,
+          config: true,
+          points: true,
+        },
+      },
+      attempts: {
+        where: { learner: { isPreview: false } },
+        orderBy: { startedAt: "asc" },
+        select: {
+          id: true,
+          status: true,
+          startedAt: true,
+          completedAt: true,
+          timeSpentSec: true,
+          learner: { select: { id: true, name: true, email: true } },
+          responses: {
+            select: {
+              id: true,
+              interactionId: true,
+              tries: true,
+              answer: true,
+              autoScore: true,
+              manualScore: true,
+              graderComment: true,
+              gradedAt: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!lesson) return null;
+
+  const clipIndex = new Map(lesson.clips.map((c, index) => [c.id, index]));
+  const ordered = [...lesson.interactions].sort(
+    (a, b) =>
+      (clipIndex.get(a.clipId) ?? 0) - (clipIndex.get(b.clipId) ?? 0) ||
+      a.timeSec - b.timeSec ||
+      a.position - b.position,
+  );
+  const byId = new Map(ordered.map((i) => [i.id, i]));
+  const interactions = ordered.map((i) => ({
+    id: i.id,
+    type: i.type,
+    promptText: htmlToText(i.prompt),
+    promptHtml: renderRichText(i.prompt),
+    points: i.points,
+    timeSec: i.timeSec,
+    clipIndex: clipIndex.get(i.clipId) ?? 0,
+  }));
+
+  const raw: RawAttempt[] = lesson.attempts.map((attempt) => {
+    // Answers to removed (archived) interactions stay stored and are left out of the gradebook.
+    const responses = attempt.responses.filter((r) => byId.has(r.interactionId));
+    return {
+      id: attempt.id,
+      learnerId: attempt.learner.id,
+      learnerName: attempt.learner.name,
+      learnerEmail: attempt.learner.email,
+      completed: attempt.status === "COMPLETED",
+      startedAt: attempt.startedAt.toISOString(),
+      completedAt: attempt.completedAt?.toISOString() ?? null,
+      timeSpentSec: attempt.timeSpentSec,
+      ...attemptTotals(interactions, responses),
+      responses: responses.map((r) => {
+        const interaction = byId.get(r.interactionId)!;
+        return {
+          id: r.id,
+          interactionId: r.interactionId,
+          tries: r.tries,
+          answerText: describeAnswer(interaction.type, interaction.config, r.answer),
+          autoScore: r.autoScore,
+          manualScore: r.manualScore,
+          comment: r.graderComment ?? "",
+          gradedAt: r.gradedAt?.toISOString() ?? null,
+        };
+      }),
+    };
+  });
+
+  const learners = groupLearners(raw);
+  // Question numbers come from each learner's counted (newest) attempt.
+  const counted = new Set(learners.map((l) => l.attempts[l.attempts.length - 1].id));
+  const answers = lesson.attempts
+    .filter((a) => counted.has(a.id))
+    .flatMap((a) => a.responses.filter((r) => byId.has(r.interactionId)));
+
+  return {
+    lessonId: lesson.id,
+    title: lesson.title,
+    shareSlug: lesson.shareSlug,
+    maxScore: roundScore(interactions.reduce((sum, i) => sum + i.points, 0)),
+    interactions,
+    learners,
+    stats: questionStats(
+      ordered.map((i) => ({ id: i.id, type: i.type, points: i.points, config: i.config })),
+      answers,
+    ),
+  };
+}
+
+async function fresh(instructor: Instructor, lessonId: string): Promise<GradebookResult> {
+  const gradebook = await getGradebook(instructor, lessonId);
+  return gradebook ? { ok: true, gradebook } : fail(GONE);
+}
+
+/** Rewrites the stored totals of attempts after a grade changes. */
+async function recompute(lessonId: string, attemptIds: string[]) {
+  const interactions = await db.interaction.findMany({
+    where: { lessonId, archivedAt: null },
+    select: { id: true, type: true, points: true },
+  });
+  const attempts = await db.attempt.findMany({
+    where: { id: { in: attemptIds }, lessonId },
+    select: { id: true, responses: { select: { interactionId: true, autoScore: true, manualScore: true } } },
+  });
+  for (const attempt of attempts) {
+    const totals = attemptTotals(interactions, attempt.responses);
+    await db.attempt.update({
+      where: { id: attempt.id },
+      data: { score: totals.score, maxScore: totals.maxScore },
+    });
+  }
+}
+
+function cleanComment(value: unknown): string | null {
+  const text = String(value ?? "")
+    .replace(/\u0000/g, "")
+    .trim()
+    .slice(0, MAX_COMMENT);
+  return text || null;
+}
+
+/**
+ * Sets the instructor's score and comment on one response. A null score clears a manual score,
+ * so the automatic score counts again. Scores run from zero to the question's points.
+ */
+export async function gradeResponse(
+  instructor: Instructor,
+  lessonId: string,
+  responseId: string,
+  input: { score: number | null; comment: string },
+): Promise<GradebookResult> {
+  const response = await db.response.findFirst({
+    where: {
+      id: responseId,
+      attempt: {
+        lessonId,
+        lesson: { ownerId: instructor.id, archivedAt: null },
+        learner: { isPreview: false },
+      },
+    },
+    select: {
+      id: true,
+      attemptId: true,
+      interaction: { select: { type: true, points: true, archivedAt: true } },
+    },
+  });
+  if (!response || response.interaction.archivedAt) return fail("This answer no longer exists.");
+  const { type, points } = response.interaction;
+  const score = input?.score ?? null;
+  if (score !== null) {
+    if (!SCORED.includes(type) || points <= 0) return fail("This interaction has no points to give.");
+    if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > points) {
+      return fail(`Enter a score from 0 to ${points}.`);
+    }
+  }
+  await db.response.update({
+    where: { id: response.id },
+    data: {
+      manualScore: score === null ? null : roundScore(score),
+      graderComment: cleanComment(input?.comment),
+      gradedAt: new Date(),
+    },
+  });
+  await recompute(lessonId, [response.attemptId]);
+  return fresh(instructor, lessonId);
+}
+
+/** Gives one score to every ungraded answer to a Free Response question. */
+export async function gradeAllUngraded(
+  instructor: Instructor,
+  lessonId: string,
+  interactionId: string,
+  score: number,
+): Promise<GradebookResult> {
+  const interaction = await db.interaction.findFirst({
+    where: {
+      id: interactionId,
+      lessonId,
+      archivedAt: null,
+      type: "FREE_RESPONSE",
+      lesson: { ownerId: instructor.id, archivedAt: null },
+    },
+    select: { id: true, points: true },
+  });
+  if (!interaction) return fail("This question no longer exists.");
+  if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > interaction.points) {
+    return fail(`Enter a score from 0 to ${interaction.points}.`);
+  }
+  const where = {
+    interactionId: interaction.id,
+    manualScore: null,
+    attempt: { lessonId, learner: { isPreview: false } },
+  };
+  const targets = await db.response.findMany({ where, select: { attemptId: true } });
+  await db.response.updateMany({ where, data: { manualScore: roundScore(score), gradedAt: new Date() } });
+  await recompute(lessonId, [...new Set(targets.map((t) => t.attemptId))]);
+  return fresh(instructor, lessonId);
+}

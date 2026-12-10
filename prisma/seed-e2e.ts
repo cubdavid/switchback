@@ -144,6 +144,70 @@ async function createLesson(
   }
 }
 
+/** A lesson with stored learner work, for the gradebook tests. */
+async function seedGrades(ownerId: string) {
+  await db.learner.deleteMany({ where: { email: { endsWith: "@grades.test" } } });
+  await createLesson(ownerId, "e2e-grades", "E2E grades lesson", { allowRetakes: true }, [
+    {
+      durationSec: 10,
+      items: [
+        main[1],
+        { timeSec: 3, type: "FREE_RESPONSE", prompt: "<p>Explain the autumn rise.</p>", config: {} },
+        main[0],
+      ],
+    },
+  ]);
+  const lesson = await db.lesson.findUniqueOrThrow({
+    where: { shareSlug: "e2e-grades" },
+    include: { interactions: true },
+  });
+  const id = (type: InteractionType) => lesson.interactions.find((i) => i.type === type)!.id;
+  const attempt = async (
+    name: string,
+    email: string,
+    startedAt: string,
+    completed: boolean,
+    score: number,
+    answers: { type: InteractionType; answer: Prisma.InputJsonObject; autoScore?: number }[],
+  ) => {
+    const learner = await db.learner.create({ data: { name, email } });
+    await db.attempt.create({
+      data: {
+        lessonId: lesson.id,
+        learnerId: learner.id,
+        status: completed ? "COMPLETED" : "IN_PROGRESS",
+        startedAt: new Date(startedAt),
+        completedAt: completed ? new Date(new Date(startedAt).getTime() + 300_000) : null,
+        timeSpentSec: 300,
+        score,
+        maxScore: 4,
+        responses: {
+          create: answers.map((a) => ({
+            interactionId: id(a.type),
+            answer: a.answer,
+            autoScore: a.autoScore,
+          })),
+        },
+      },
+    });
+  };
+  await attempt("Ada Lovelace", "ada@grades.test", "2026-11-01T15:00:00Z", true, 1, [
+    { type: "MULTIPLE_CHOICE", answer: { choiceId: "a" }, autoScore: 1 },
+    { type: "FREE_RESPONSE", answer: { text: "Leaves fall and decay in autumn." } },
+    { type: "POLL", answer: { choiceId: "n" } },
+  ]);
+  await attempt("Ben Franklin", "ben@grades.test", "2026-11-01T16:00:00Z", true, 0, [
+    { type: "MULTIPLE_CHOICE", answer: { choiceId: "b" }, autoScore: 0 },
+    { type: "FREE_RESPONSE", answer: { text: '=HYPERLINK("https://example.com")' } },
+  ]);
+  // The same email from a second browser: a new learner record and a newer attempt.
+  await attempt("Ben Franklin", "Ben@grades.test", "2026-11-02T16:00:00Z", false, 1, [
+    { type: "MULTIPLE_CHOICE", answer: { choiceId: "a" }, autoScore: 1 },
+    { type: "FREE_RESPONSE", answer: { text: "Plants stop growing." } },
+    { type: "POLL", answer: { choiceId: "s" } },
+  ]);
+}
+
 async function run() {
   const email = (process.env.INSTRUCTOR_EMAILS ?? "instructor@example.com")
     .split(",")[0]
@@ -189,7 +253,8 @@ async function run() {
   await db.lesson.create({
     data: { ownerId: owner.id, title: "E2E draft", status: "DRAFT", shareSlug: "e2e-draft" },
   });
-  console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft");
+  await seedGrades(owner.id);
+  console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft, /l/e2e-grades");
 }
 
 run()

@@ -274,6 +274,13 @@ function LessonList({
             >
               Edit
             </Link>
+            <Link
+              href={`/dashboard/lessons/${lesson.id}/grades`}
+              className="text-sm font-medium text-primary underline underline-offset-4"
+              aria-label={`Grades for ${lesson.title}`}
+            >
+              Grades
+            </Link>
             <Button
               type="button"
               variant="ghost"

@@ -43,6 +43,8 @@ export type ResponseView = {
   canRetry: boolean;
   /** The latest submitted answer, to show what the learner entered */
   answer: unknown;
+  /** A note from the instructor after grading, or null */
+  comment: string | null;
 };
 
 export type AttemptView = {
