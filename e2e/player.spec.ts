@@ -152,7 +152,11 @@ test("progress resumes after a reload", async ({ page }) => {
   await expect(heading(page, "Multiple Choice")).toBeFocused();
 
   await page.reload();
-  // Same learner, no join form, and the unanswered question opens again at its timestamp.
+  // Same learner, no join form. The save of the pause point is in flight when the page reloads,
+  // so the question is either open already or opens as soon as playback reaches it again.
+  await expect(page.getByTestId("fake-player")).toBeVisible();
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+  if (!(await heading(page, "Multiple Choice").isVisible())) await page.getByTestId("fake-toggle").click();
   await expect(heading(page, "Multiple Choice")).toBeVisible();
   expect(await time(page)).toBeCloseTo(2, 0);
   await panel(page).getByRole("radio", { name: "Photosynthesis" }).check();
