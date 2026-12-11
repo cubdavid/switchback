@@ -4,6 +4,7 @@ import { announceProgress } from "@/components/player/scorm-bridge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TranscriptPanel } from "./transcript-panel";
 import {
   completeLesson,
   getDiscussion,
@@ -143,12 +144,16 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
   }, []);
 
   const begin = useCallback(
-    (next: SessionState) => {
+    (next: SessionState, byLearner = false) => {
       setSession(next);
       setQueue([]);
       setLoad({ ...loadFor(lesson, next), nonce: Date.now() });
+      // The join form or the summary is gone now. Put focus on the panel that replaced it.
+      if (!byLearner) return;
+      window.setTimeout(() => outlineRef.current?.focus(), 0);
+      announce("Lesson started. Play the video to begin.");
     },
-    [lesson],
+    [lesson, announce],
   );
 
   // Fallback for browsers that block the cookie inside an iframe: resume from the stored token.
@@ -290,6 +295,30 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
       controller.seekTo(engine.prev);
     }
   }, []);
+
+  const videoTime = useCallback(async () => {
+    const controller = controllerRef.current;
+    return controller ? controller.getCurrentTime() : null;
+  }, []);
+
+  /** A move asked for from the transcript. It follows the same rules as a drag on the scrubber. */
+  const seekFromTranscript = useCallback(
+    (sec: number): string | null => {
+      const controller = controllerRef.current;
+      const engine = engineRef.current;
+      if (!controller || !engine) return "The video is not ready yet.";
+      if (queueRef.current.length > 0) return "Answer the question in the panel first.";
+      if (!lesson.settings.allowSkipAhead && sec > engine.furthest) {
+        return "Skipping ahead is turned off for this lesson. Pick a line you have already watched.";
+      }
+      // Like a jump made by the app: a question right after the chosen line still opens.
+      engineRef.current = { prev: sec - 0.01, furthest: engine.furthest };
+      settleUntilRef.current = Date.now() + SETTLE_MS;
+      controller.seekTo(sec);
+      return null;
+    },
+    [lesson.settings.allowSkipAhead],
+  );
 
   // Create the player for the current clip.
   const sessionId = session?.attempt.id;
@@ -499,7 +528,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
     const next = await retakeLesson(lesson.slug, tokenRef.current).catch(() => null);
     setStarting(false);
     if (next) {
-      begin(next);
+      begin(next, true);
       announce("New attempt started. Your score was reset.");
     }
   }
@@ -564,6 +593,20 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
             {!lesson.settings.allowSkipAhead && " Skipping ahead is turned off."}
           </p>
         )}
+        {session &&
+          clip &&
+          lesson.hasCaptions &&
+          (lesson.settings.showCaptions || lesson.settings.showTranscript) && (
+            <TranscriptPanel
+              slug={lesson.slug}
+              clipPosition={clip.position}
+              clipStartSec={clip.startSec}
+              showCaptions={lesson.settings.showCaptions}
+              showTranscript={lesson.settings.showTranscript}
+              getTime={videoTime}
+              onSeek={seekFromTranscript}
+            />
+          )}
       </div>
 
       <aside
@@ -591,7 +634,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
               } catch {
                 // Storage is blocked. The cookie still works where cookies are allowed.
               }
-              begin(r.session);
+              begin(r.session, true);
               return null;
             }}
             onLeave={handleLeave}
@@ -599,7 +642,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
               setStarting(true);
               const s = await startLesson(lesson.slug, tokenRef.current).catch(() => null);
               setStarting(false);
-              if (s) begin(s);
+              if (s) begin(s, true);
             }}
           />
         )}

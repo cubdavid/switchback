@@ -22,6 +22,7 @@ type Props = {
 export function SharePanel({ lesson, origin, canvas, busy, onStatus, onCopyLink, onNotice }: Props) {
   const id = useId();
   const published = lesson.status === "PUBLISHED";
+  const missingCaptions = lesson.clips.filter((c) => c.captions.length === 0).length;
   const link = `${origin}/l/${lesson.shareSlug}`;
   const embed = embedCode(link, lesson.title);
   const copyLink = lesson.copyToken ? `${origin}/copy/${lesson.copyToken}` : null;
@@ -44,6 +45,15 @@ export function SharePanel({ lesson, origin, canvas, busy, onStatus, onCopyLink,
             ? "This lesson is published. Anyone with the link opens it."
             : "This lesson is a draft. Only you open it. Publish when learners should see it."}
         </p>
+        {missingCaptions > 0 && (
+          <p data-testid="captions-missing" className="rounded-md border bg-card px-3 py-2 text-sm">
+            {missingCaptions === lesson.clips.length
+              ? "This lesson has no captions."
+              : `${missingCaptions} of ${lesson.clips.length} video parts have no captions.`}{" "}
+            Learners who are deaf or hard of hearing need them. Upload a caption file in Build. Publishing
+            still works without one.
+          </p>
+        )}
         <Button
           type="button"
           className="self-start"

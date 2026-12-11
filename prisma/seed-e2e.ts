@@ -346,6 +346,32 @@ async function seedCanvas(ownerId: string) {
   }
 }
 
+/** Lessons with captions in two languages, for the caption and transcript tests. */
+async function seedCaptions(ownerId: string) {
+  const english = [
+    "Welcome to watershed science.",
+    "A watershed is the land that drains to one stream.",
+    "Between storms, groundwater feeds the stream.",
+    "A café by the river depends on clean water.",
+    "So a paved watershed floods faster after a storm.",
+  ];
+  const spanish = ["Bienvenidos a la ciencia de cuencas.", "Una cuenca drena hacia un solo arroyo."];
+  const cues = (lines: string[]) => lines.map((text, i) => ({ startSec: i * 20, endSec: i * 20 + 15, text }));
+  for (const [slug, title, settings] of [
+    ["e2e-captions", "E2E captions lesson", { allowSkipAhead: true }],
+    ["e2e-captions-off", "E2E captions off", { showCaptions: false, showTranscript: false }],
+  ] as const) {
+    await createLesson(ownerId, slug, title, settings, [{ durationSec: 120, items: [] }]);
+    const lesson = await db.lesson.findUniqueOrThrow({
+      where: { shareSlug: slug },
+      include: { clips: true },
+    });
+    const clipId = lesson.clips[0].id;
+    await db.captionTrack.create({ data: { clipId, language: "en", label: "English", cues: cues(english) } });
+    await db.captionTrack.create({ data: { clipId, language: "es", label: "Español", cues: cues(spanish) } });
+  }
+}
+
 /** A lesson with captions and one question, for the AI drafts tests. */
 async function seedAi(ownerId: string) {
   await db.aiDraftRun.deleteMany({ where: { userId: ownerId } });
@@ -461,6 +487,7 @@ async function run() {
   await seedTrail(owner.id);
   await seedLti(owner.id);
   await seedAi(owner.id);
+  await seedCaptions(owner.id);
   console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft, /l/e2e-grades, /t/e2e-trail");
 }
 

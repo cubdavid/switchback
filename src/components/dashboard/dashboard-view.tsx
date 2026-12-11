@@ -1,5 +1,6 @@
 "use client";
 
+import { thenFocusMain } from "@/lib/focus";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import {
@@ -186,7 +187,10 @@ function FolderSection({
                   `Delete the folder "${folder.name}"? Its lessons stay and move out of the folder.`,
                 )
               ) {
-                run(() => deleteFolder(folder.id), `Folder ${folder.name} deleted.`);
+                run(
+                  thenFocusMain(() => deleteFolder(folder.id)),
+                  `Folder ${folder.name} deleted.`,
+                );
               }
             }}
           >
@@ -313,7 +317,11 @@ function LessonList({
                   lesson.learnerCount > 0
                     ? `Remove "${lesson.title}" from your dashboard? Learner answers and scores are kept.`
                     : `Delete "${lesson.title}"? This cannot be undone.`;
-                if (window.confirm(message)) run(() => removeLesson(lesson.id), `Removed ${lesson.title}.`);
+                if (window.confirm(message))
+                  run(
+                    thenFocusMain(() => removeLesson(lesson.id)),
+                    `Removed ${lesson.title}.`,
+                  );
               }}
             >
               Remove

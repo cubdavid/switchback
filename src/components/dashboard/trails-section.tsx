@@ -1,5 +1,6 @@
 "use client";
 
+import { thenFocusMain } from "@/lib/focus";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { createTrail, previewTrail, removeTrail } from "@/app/dashboard/trail-actions";
@@ -110,7 +111,10 @@ export function TrailsSection({ trails }: { trails: DashboardTrail[] }) {
                         ? `Learners have started the Trail "${trail.title}". Removing the Trail takes the combined grades and the grades of its quiz, discussion and reflection sections out of your dashboard. Download the grades first. Video lessons and their grades stay. Remove the Trail?`
                         : `Delete the Trail "${trail.title}"? Its video lessons stay on your dashboard. This cannot be undone.`;
                     if (window.confirm(message)) {
-                      run(() => removeTrail(trail.id), `Removed the Trail ${trail.title}.`);
+                      run(
+                        thenFocusMain(() => removeTrail(trail.id)),
+                        `Removed the Trail ${trail.title}.`,
+                      );
                     }
                   }}
                 >

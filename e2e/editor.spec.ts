@@ -63,7 +63,7 @@ test("an instructor builds, publishes and previews a lesson", async ({ page }) =
   await expect(row).toContainText("0:30");
 
   // Move the marker with the keyboard.
-  const marker = page.getByRole("slider", { name: "Multiple Choice marker" });
+  const marker = page.getByRole("slider", { name: /Marker 1: Multiple Choice/ });
   await marker.focus();
   await marker.press("ArrowRight");
   await expect(marker).toHaveAttribute("aria-valuetext", "0:31");

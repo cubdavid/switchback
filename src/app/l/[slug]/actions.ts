@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 import type { DiscussionView, PollResults, SessionState, SubmitResult } from "@/lib/player/types";
+import type { TranscriptTrack } from "@/lib/player/transcript";
 import { syncLessonWork } from "@/server/lti";
 import * as play from "@/server/play";
 import { questionsOpenFor } from "@/server/trail-play";
@@ -20,6 +21,11 @@ const joinSchema = z.object({
     .max(254)
     .transform((e) => e.toLowerCase()),
 });
+
+/** Captions for the caption line and the transcript. Public for a lesson the visitor may open. */
+export async function loadTranscript(slug: string): Promise<TranscriptTrack[]> {
+  return play.getTranscript(String(slug).slice(0, 100));
+}
 
 async function context(slug: string, token?: string | null) {
   const lesson = await play.getPlayableLesson(String(slug));

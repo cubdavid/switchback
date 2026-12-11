@@ -30,6 +30,8 @@ export type LessonView = {
   description: string | null;
   settings: LessonSettings;
   clips: ClipView[];
+  /** At least one video part has a caption file */
+  hasCaptions: boolean;
   outline: OutlineItem[];
 };
 

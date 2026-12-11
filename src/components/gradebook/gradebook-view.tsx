@@ -168,7 +168,12 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
 
       {section === "learners" && book.learners.length > 0 && (
         <>
-          <div className="overflow-x-auto rounded-lg border bg-card">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Learner scores"
+            className="overflow-x-auto rounded-lg border bg-card"
+          >
             <table className="w-full min-w-[720px] text-sm">
               <caption className="sr-only">
                 One row per learner. The score comes from the newest completed attempt.

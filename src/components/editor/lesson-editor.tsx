@@ -1,5 +1,6 @@
 "use client";
 
+import { thenFocusMain } from "@/lib/focus";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
@@ -300,7 +301,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
         </div>
       </div>
 
-      <nav aria-label="Editor sections" className="flex gap-1 border-b">
+      <nav aria-label="Editor sections" className="flex flex-wrap gap-1 border-b">
         {SECTIONS.map((s) => (
           <button
             key={s.key}
@@ -436,7 +437,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                       return;
                     open(null);
                     run(
-                      () => removeClip(lesson.id, clip.id),
+                      thenFocusMain(() => removeClip(lesson.id, clip.id)),
                       `${partName(clipIndex)} removed.`,
                       (fresh) => setClipId(fresh.clips[0]?.id ?? ""),
                     );
@@ -478,8 +479,11 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
             </form>
           </section>
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-            <section aria-labelledby="items-heading" className="order-2 flex flex-col gap-4 lg:order-1">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+            <section
+              aria-labelledby="items-heading"
+              className="order-2 flex min-w-0 flex-col gap-4 lg:order-1"
+            >
               <h2 id="items-heading" className="text-lg font-semibold">
                 Interactions in {partName(clipIndex).toLowerCase()}
               </h2>
@@ -595,7 +599,10 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
               )}
             </section>
 
-            <section aria-labelledby="video-heading" className="order-1 flex flex-col gap-4 lg:order-2">
+            <section
+              aria-labelledby="video-heading"
+              className="order-1 flex min-w-0 flex-col gap-4 lg:order-2"
+            >
               <h2 id="video-heading" className="sr-only">
                 Video and timeline
               </h2>

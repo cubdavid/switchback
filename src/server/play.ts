@@ -38,13 +38,15 @@ import type {
   SubmitResult,
   Visitor,
 } from "@/lib/player/types";
+import { groupTracks, playableCues, type TranscriptTrack } from "@/lib/player/transcript";
 import { renderRichText } from "@/lib/richtext";
+import { cuesSchema } from "@/lib/captions";
 
 // Server side of the lesson player. Everything here checks that the learner owns the attempt
 // and that the interaction belongs to the lesson. Correct answers never leave this module.
 
 const lessonInclude = {
-  clips: { orderBy: { position: "asc" } },
+  clips: { orderBy: { position: "asc" }, include: { _count: { select: { captionTracks: true } } } },
   interactions: {
     where: { archivedAt: null },
     orderBy: [{ timeSec: "asc" }, { position: "asc" }],
@@ -80,6 +82,36 @@ async function mayPlay(lesson: PlayableLesson): Promise<boolean> {
   return instructor?.id === lesson.ownerId;
 }
 
+/**
+ * The captions of a lesson the visitor may open, grouped by language. Empty when the instructor
+ * turned both captions and the transcript off. Cues outside the trim or inside a skipped
+ * segment are left out, because learners never hear them.
+ */
+export async function getTranscript(slug: string): Promise<TranscriptTrack[]> {
+  const lesson = await getPlayableLesson(slug);
+  if (!lesson || lesson.kind !== "VIDEO") return [];
+  const settings = parseLessonSettings(lesson.settings);
+  if (!settings.showCaptions && !settings.showTranscript) return [];
+  const rows = await db.captionTrack.findMany({
+    where: { clipId: { in: lesson.clips.map((c) => c.id) } },
+    orderBy: { id: "asc" },
+    select: { clipId: true, language: true, label: true, cues: true },
+  });
+  return groupTracks(
+    rows.flatMap((row) => {
+      const clip = lesson.clips.find((c) => c.id === row.clipId);
+      const cues = cuesSchema.safeParse(row.cues);
+      if (!clip || !cues.success) return [];
+      const playable = playableCues(cues.data, {
+        startSec: clip.startSec,
+        endSec: clip.endSec,
+        skipSegments: parseSkips(clip.skipSegments),
+      });
+      return [{ clipPosition: clip.position, language: row.language, label: row.label, cues: playable }];
+    }),
+  );
+}
+
 function parseSkips(value: unknown): SkipSegment[] {
   if (!Array.isArray(value)) return [];
   return value.filter(
@@ -108,6 +140,7 @@ export function toLessonView(lesson: PlayableLesson): LessonView {
       durationSec: c.durationSec,
       skipSegments: parseSkips(c.skipSegments),
     })),
+    hasCaptions: lesson.clips.some((c) => c._count.captionTracks > 0),
     outline: lesson.interactions
       .map((i) => ({
         id: i.id,
