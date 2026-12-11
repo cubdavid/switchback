@@ -177,14 +177,14 @@ export function ClipPanel(props: Props) {
           </ul>
         )}
         <form onSubmit={upload} className="flex flex-wrap items-end gap-4" noValidate>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 max-w-full flex-col gap-1.5">
             <Label htmlFor={`${id}-file`}>Caption file</Label>
             <input
               id={`${id}-file`}
               ref={fileRef}
               type="file"
               accept=".vtt,.srt,text/vtt"
-              className="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5"
+              className="max-w-full text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5"
             />
           </div>
           <div className="flex flex-col gap-1.5">

@@ -132,3 +132,73 @@ test("instructor screens pass the automated accessibility checks", async ({ page
   await scan(page, "trail grades");
   report();
 });
+
+// WCAG 1.4.10 Reflow: at 320 CSS pixels wide (a phone, or a desktop at 400% zoom) no screen
+// scrolls sideways. Wide tables scroll inside their own box.
+test.describe("reflow at 320 pixels", () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  async function fits(page: Page, screen: string) {
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    if (width > 321) problems.push(`[${screen}] the page is ${width}px wide at a 320px viewport`);
+  }
+
+  test("learner screens fit", async ({ page }) => {
+    await page.goto("/");
+    await fits(page, "home");
+    await page.goto("/signin");
+    await fits(page, "sign in");
+    await page.goto("/l/e2e-captions");
+    await expect(page.getByLabel("Your name")).toBeVisible();
+    await fits(page, "lesson join form");
+    await page.getByLabel("Your name").fill("Rhea Reflow");
+    await page.getByLabel("Email").fill("rhea.reflow@example.com");
+    await page.getByRole("button", { name: "Start lesson" }).click();
+    await expect(page.getByTestId("fake-player")).toBeVisible();
+    await page.getByRole("button", { name: "Captions under the video" }).click();
+    await page.getByRole("button", { name: "Show transcript" }).click();
+    await fits(page, "captions and transcript");
+    await page.goto("/l/e2e");
+    await page.getByRole("button", { name: "Start lesson" }).click();
+    await page.getByTestId("fake-toggle").click();
+    await expect(page.getByRole("heading", { name: "Poll", exact: true })).toBeVisible();
+    await fits(page, "lesson question open");
+    await page.goto("/t/e2e-trail");
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await fits(page, "trail");
+    report();
+  });
+
+  test("instructor screens fit", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page);
+    await fits(page, "dashboard");
+    await page.getByRole("link", { name: "E2E grades lesson", exact: true }).click();
+    await expect(page.getByTestId("fake-player")).toBeVisible();
+    const lessonUrl = page.url();
+    await fits(page, "editor build");
+    for (const section of ["AI drafts", "Settings", "Share"]) {
+      await page.getByRole("button", { name: section, exact: true }).click();
+      await fits(page, `editor ${section}`);
+    }
+    await page.goto(`${lessonUrl}/grades`);
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await fits(page, "lesson grades");
+    await page.goto("/dashboard/canvas");
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await fits(page, "canvas connection");
+    await page.goto("/dashboard/lti");
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await fits(page, "lti connection");
+    await page.goto("/dashboard");
+    await page.locator('main:visible a[href^="/dashboard/trails/"]').first().click();
+    await expect(page).toHaveURL(/\/dashboard\/trails\/[^/]+$/);
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    const trailUrl = page.url();
+    await fits(page, "trail editor");
+    await page.goto(`${trailUrl}/grades`);
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await fits(page, "trail grades");
+    report();
+  });
+});

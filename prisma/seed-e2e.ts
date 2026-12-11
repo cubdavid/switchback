@@ -356,14 +356,16 @@ async function seedCaptions(ownerId: string) {
     "So a paved watershed floods faster after a storm.",
   ];
   const spanish = ["Bienvenidos a la ciencia de cuencas.", "Una cuenca drena hacia un solo arroyo."];
-  const cues = (lines: string[]) =>
-    lines.map((text, i) => ({ startSec: i * 20, endSec: i * 20 + 15, text }));
+  const cues = (lines: string[]) => lines.map((text, i) => ({ startSec: i * 20, endSec: i * 20 + 15, text }));
   for (const [slug, title, settings] of [
     ["e2e-captions", "E2E captions lesson", { allowSkipAhead: true }],
     ["e2e-captions-off", "E2E captions off", { showCaptions: false, showTranscript: false }],
   ] as const) {
     await createLesson(ownerId, slug, title, settings, [{ durationSec: 120, items: [] }]);
-    const lesson = await db.lesson.findUniqueOrThrow({ where: { shareSlug: slug }, include: { clips: true } });
+    const lesson = await db.lesson.findUniqueOrThrow({
+      where: { shareSlug: slug },
+      include: { clips: true },
+    });
     const clipId = lesson.clips[0].id;
     await db.captionTrack.create({ data: { clipId, language: "en", label: "English", cues: cues(english) } });
     await db.captionTrack.create({ data: { clipId, language: "es", label: "Español", cues: cues(spanish) } });
