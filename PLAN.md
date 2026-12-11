@@ -12,7 +12,7 @@
 | 5   | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token                                                                                       | Done   |
 | 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              | Done   |
 | 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    | Done   |
-| 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 |        |
+| 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 | Done   |
 | 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             |        |
 | 10  | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report                                                                                                                |        |
 | 11  | Hardening and deploy: security review, rate limits, backups, privacy page, production deploy with owner approval                                                                                                                                        |        |
@@ -64,6 +64,10 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-11 | SCORM learners start with the name from the LMS and no email. A new browser makes a new learner record | Owner choice. No form. The name is never used to look up an existing learner, so nobody signs in as someone else |
 | 2026-12-11 | SCORM reports a score once the work is finished, and again each time the learner opens the activity | Owner choice. A manual grade given later reaches Canvas on the next visit |
 | 2026-12-11 | The zip is written by a small store-only writer in `src/lib/scorm/package.ts` | Two small text files. No new library |
+| 2026-12-11 | AI drafts work two ways: copy and paste through the owner's own Claude chat, or one click when `ANTHROPIC_API_KEY` is set | Owner choice. The free path keeps the product at zero cost. The key is optional |
+| 2026-12-11 | The one-click path uses `claude-opus-5-5` | Owner choice |
+| 2026-12-11 | AI drafts wait in a review list. Only drafts the instructor adds reach the timeline | Owner choice. Learners never see an unreviewed AI question |
+| 2026-12-11 | `@anthropic-ai/sdk` added | Official SDK. Typed errors, retries and timeouts with no hand-written HTTP |
 
 ## Known platform limits to design around
 
@@ -86,6 +90,7 @@ See `prisma/schema.prisma`. Summary:
 - Trails: `Trail`, `TrailLeg` (a "section" in the app), `TrailAttempt`. Quiz, discussion and
   reflection sections point at a `Lesson` of kind `QUESTIONS` that holds their interactions.
 - LTI: `LtiPlatform`, `LtiDeployment`, `LtiResourceLink`, `LtiState`, `LtiKey`, `GradeSync`.
+- AI drafts: `Lesson.aiDrafts` (review list, JSON) and `AiDraftRun` (one row per API call).
 - Stage 10 adds `Annotation`, `AnnotationVote`, `Group`, `GroupMember`.
 
 | 2026-12-10 | Quiz, discussion and reflection sections of a Trail keep their questions in a `Lesson` of kind `QUESTIONS` with no video | One set of tables and one grading path for every answer. The gradebook works unchanged |
