@@ -23,6 +23,10 @@ describe("lesson settings", () => {
       allowRetakes: false,
       showCaptions: true,
       showTranscript: true,
+      notesEnabled: false,
+      notesPoints: 0,
+      notesTargetNotes: 1,
+      notesTargetReplies: 0,
     });
   });
 });
