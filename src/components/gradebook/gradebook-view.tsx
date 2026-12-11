@@ -318,8 +318,7 @@ function LearnerDetail({
           "Not completed yet."
         )}{" "}
         {minutes(attempt.timeSpentSec)} in the lesson. Score {attempt.score} / {attempt.maxScore}.
-        {notesMaxScore > 0 &&
-          ` Class notes: ${attempt.notesScore} / ${notesMaxScore} of those points.`}
+        {notesMaxScore > 0 && ` Class notes: ${attempt.notesScore} / ${notesMaxScore} of those points.`}
         {!isCounted && " This attempt does not count. The newest completed attempt sets the grade."}
       </p>
       <ol className="flex flex-col gap-3">

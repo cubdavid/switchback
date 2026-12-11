@@ -1,7 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { parseLessonSettings, type LessonSettings } from "@/lib/lesson/settings";
-import { notesScored, participationScore, type Participation, type ParticipationScore } from "@/lib/notes/notes";
+import {
+  notesScored,
+  participationScore,
+  type Participation,
+  type ParticipationScore,
+} from "@/lib/notes/notes";
 
 // Participation points for class notes. Every place that totals a lesson score asks here, so
 // the gradebook, Canvas, LTI, SCORM and Trails all agree.
@@ -16,14 +21,16 @@ export async function participationCounts(
       lessonId,
       hidden: false,
       learnerId: learnerIds ? { in: learnerIds } : { not: null },
+      // A reply under a hidden note is out of sight, so it does not count.
+      OR: [{ parentId: null }, { parent: { hidden: false } }],
     },
-    select: { learnerId: true, parentId: true },
+    select: { learnerId: true, reply: true },
   });
   const counts = new Map<string, Participation>();
   for (const row of rows) {
     if (!row.learnerId) continue;
     const mine = counts.get(row.learnerId) ?? { notes: 0, replies: 0 };
-    if (row.parentId) mine.replies += 1;
+    if (row.reply) mine.replies += 1;
     else mine.notes += 1;
     counts.set(row.learnerId, mine);
   }

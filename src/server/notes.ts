@@ -81,11 +81,12 @@ const noteSelect = {
   learnerId: true,
   instructorId: true,
   parentId: true,
+  reply: true,
   groupId: true,
   hidden: true,
   createdAt: true,
   learner: { select: { name: true } },
-  votes: { select: { learnerId: true } },
+  votes: { select: { learnerId: true, learner: { select: { isPreview: true } } } },
 } as const;
 
 function enabled(lesson: NotesLesson): boolean {
@@ -142,6 +143,9 @@ export async function notesState(lesson: NotesLesson, learner: Learner): Promise
         select: noteSelect,
       });
   const position = new Map(lesson.clips.map((c) => [c.id, c.position]));
+  // Upvotes from an instructor preview stay out of real learners' counts.
+  const votesOf = (row: (typeof rows)[number]) =>
+    learner.isPreview ? row.votes : row.votes.filter((v) => !v.learner.isPreview);
   const view = (row: (typeof rows)[number]): NoteView => ({
     id: row.id,
     clipPosition: position.get(row.clipId) ?? 0,
@@ -151,7 +155,7 @@ export async function notesState(lesson: NotesLesson, learner: Learner): Promise
     author: row.instructorId || !row.learner ? "Instructor" : displayName(row.learner.name),
     isInstructor: !row.learnerId,
     mine: row.learnerId === learner.id,
-    votes: row.votes.length,
+    votes: votesOf(row).length,
     voted: row.votes.some((v) => v.learnerId === learner.id),
     createdAt: row.createdAt.toISOString(),
     replies: [],
@@ -159,13 +163,13 @@ export async function notesState(lesson: NotesLesson, learner: Learner): Promise
   const byId = new Map<string, NoteView>();
   const top: NoteView[] = [];
   for (const row of rows) {
-    if (row.parentId) continue;
+    if (row.reply) continue;
     const note = view(row);
     byId.set(row.id, note);
     top.push(note);
   }
   for (const row of rows) {
-    if (!row.parentId) continue;
+    if (!row.reply || !row.parentId) continue;
     const parent = byId.get(row.parentId);
     // A reply whose first note was removed or hidden is not shown.
     if (parent) parent.replies.push(view(row));
@@ -219,7 +223,11 @@ export async function chooseGroup(
   });
   // A learner picks once. Only the instructor moves someone afterward.
   if (existing) return fail("You are already in a group. Ask your instructor to move you.");
-  await db.groupMember.create({ data: { lessonId: lesson.id, learnerId: learner.id, groupId: group.id } });
+  // A double click lands on the same row. The first one wins.
+  await db.groupMember.createMany({
+    data: [{ lessonId: lesson.id, learnerId: learner.id, groupId: group.id }],
+    skipDuplicates: true,
+  });
   return done(lesson, learner);
 }
 
@@ -235,63 +243,66 @@ export async function postNote(
   const { groups, myGroupId, needsGroup } = await membership(lesson.id, learner.id);
   if (needsGroup) return fail("Pick your group first.");
 
-  const [mine, total, last] = await Promise.all([
-    db.annotation.count({ where: { lessonId: lesson.id, learnerId: learner.id } }),
-    db.annotation.count({ where: { lessonId: lesson.id } }),
-    db.annotation.findFirst({
-      where: { learnerId: learner.id },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
-    }),
-  ]);
-  if (mine >= MAX_NOTES_PER_LEARNER) return fail("You reached the limit of notes for this lesson.");
-  if (total >= MAX_NOTES_PER_LESSON) return fail("This lesson reached its limit of notes.");
-  if (last && Date.now() - last.createdAt.getTime() < POST_GAP_SEC * 1000) {
-    return fail("Wait a few seconds before you post again.");
-  }
-
+  let data: Prisma.AnnotationUncheckedCreateInput;
   if (input.parentId) {
     const parent = await db.annotation.findFirst({
       where: {
         ...visibleWhere(lesson.id, learner, groups, myGroupId),
         id: String(input.parentId),
-        parentId: null,
+        reply: false,
       },
       select: { id: true, clipId: true, timeSec: true, groupId: true },
     });
     if (!parent) return fail("That note is no longer here.");
-    await db.annotation.create({
-      data: {
-        lessonId: lesson.id,
-        clipId: parent.clipId,
-        timeSec: parent.timeSec,
-        kind: "NOTE",
-        body: body.data,
-        learnerId: learner.id,
-        parentId: parent.id,
-        groupId: parent.groupId,
-      },
-    });
-    return done(lesson, learner);
-  }
-
-  const clip = lesson.clips.find((c) => c.position === input.clipPosition);
-  if (!clip) return fail("This video part is no longer in the lesson.");
-  const end = clip.endSec ?? clip.durationSec ?? Number.POSITIVE_INFINITY;
-  const raw = Number.isFinite(input.timeSec) ? input.timeSec : clip.startSec;
-  const timeSec = Math.round(Math.min(Math.max(raw, clip.startSec), end) * 10) / 10;
-  await db.annotation.create({
-    data: {
+    data = {
+      lessonId: lesson.id,
+      clipId: parent.clipId,
+      timeSec: parent.timeSec,
+      kind: "NOTE",
+      body: body.data,
+      learnerId: learner.id,
+      parentId: parent.id,
+      reply: true,
+      groupId: parent.groupId,
+    };
+  } else {
+    const clip = lesson.clips.find((c) => c.position === input.clipPosition);
+    if (!clip) return fail("This video part is no longer in the lesson.");
+    const end = clip.endSec ?? clip.durationSec ?? Number.POSITIVE_INFINITY;
+    const raw = Number.isFinite(input.timeSec) ? input.timeSec : clip.startSec;
+    data = {
       lessonId: lesson.id,
       clipId: clip.id,
-      timeSec,
+      timeSec: Math.round(Math.min(Math.max(raw, clip.startSec), end) * 10) / 10,
       kind: kind.success ? kind.data : "NOTE",
       body: body.data,
       learnerId: learner.id,
       groupId: groups.length > 0 ? myGroupId : null,
-    },
+    };
+  }
+
+  // The limits are checked and the note is saved under one lock per learner, so parallel
+  // requests cannot slip past them.
+  const refused = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`note:${learner.id}`}))`;
+    const [mine, total, last] = await Promise.all([
+      tx.annotation.count({ where: { lessonId: lesson.id, learnerId: learner.id } }),
+      tx.annotation.count({ where: { lessonId: lesson.id } }),
+      tx.annotation.findFirst({
+        where: { learnerId: learner.id },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      }),
+    ]);
+    if (mine >= MAX_NOTES_PER_LEARNER) return "You reached the limit of notes for this lesson.";
+    if (total >= MAX_NOTES_PER_LESSON) return "This lesson reached its limit of notes.";
+    if (last && Date.now() - last.createdAt.getTime() < POST_GAP_SEC * 1000) {
+      return "Wait a few seconds before you post again.";
+    }
+    await tx.annotation.create({ data });
+    return null;
   });
-  return done(lesson, learner);
+  return refused ? fail(refused) : done(lesson, learner);
 }
 
 /** A note the learner is allowed to see. */
@@ -320,19 +331,33 @@ export async function voteNote(
   return done(lesson, learner);
 }
 
-/** Learners delete their own notes. Replies from classmates go with the note. */
+/**
+ * Learners delete their own posts. A note that classmates or the instructor replied to stays: the
+ * replies are their work and count toward their points. The instructor is able to remove it.
+ */
 export async function deleteOwnNote(
   lesson: NotesLesson,
   learner: Learner,
   noteId: string,
 ): Promise<NotesResult> {
   if (!enabled(lesson)) return fail(OFF);
-  await db.$transaction(async (tx) => {
-    const { count } = await tx.annotation.deleteMany({
-      where: { id: noteId, lessonId: lesson.id, learnerId: learner.id },
-    });
-    if (count) await tx.annotation.deleteMany({ where: { lessonId: lesson.id, parentId: noteId } });
+  const note = await db.annotation.findFirst({
+    where: { id: noteId, lessonId: lesson.id, learnerId: learner.id },
+    select: { id: true, reply: true },
   });
+  if (!note) return done(lesson, learner);
+  if (!note.reply) {
+    const others = await db.annotation.count({
+      where: { parentId: note.id, NOT: { learnerId: learner.id } },
+    });
+    if (others > 0) {
+      return fail("Others replied to this note, so it stays. Ask your instructor to remove it.");
+    }
+  }
+  await db.$transaction([
+    db.annotation.deleteMany({ where: { parentId: note.id, learnerId: learner.id } }),
+    db.annotation.deleteMany({ where: { id: note.id, learnerId: learner.id } }),
+  ]);
   return done(lesson, learner);
 }
 
@@ -350,6 +375,8 @@ export type ModNote = {
   hidden: boolean;
   votes: number;
   groupName: string | null;
+  /** A reply whose first note is gone (its author's record was deleted) */
+  orphan: boolean;
   createdAt: string;
   replies: ModNote[];
 };
@@ -392,7 +419,15 @@ async function ownedLesson(instructor: Instructor, lessonId: string) {
 
 async function reportNotes(lessonId: string, position: Map<string, number>): Promise<ReportNote[]> {
   const rows = await db.annotation.findMany({
-    where: { lessonId, hidden: false, OR: [{ learnerId: null }, { learner: { isPreview: false } }] },
+    where: {
+      lessonId,
+      hidden: false,
+      AND: [
+        { OR: [{ learnerId: null }, { learner: { isPreview: false } }] },
+        // Replies under a hidden note stay out, like the note itself.
+        { OR: [{ parentId: null }, { parent: { hidden: false } }] },
+      ],
+    },
     select: {
       id: true,
       clipId: true,
@@ -400,8 +435,12 @@ async function reportNotes(lessonId: string, position: Map<string, number>): Pro
       kind: true,
       body: true,
       learnerId: true,
-      parentId: true,
-      _count: { select: { votes: true, replies: true } },
+      _count: {
+        select: {
+          votes: { where: { learner: { isPreview: false } } },
+          replies: { where: { hidden: false } },
+        },
+      },
     },
   });
   return rows.map((r) => ({
@@ -453,6 +492,7 @@ export async function moderationData(instructor: Instructor, lessonId: string): 
     hidden: row.hidden,
     votes: row.votes.length,
     groupName: row.group?.name ?? null,
+    orphan: row.reply && !row.parentId,
     createdAt: row.createdAt.toISOString(),
     replies: [],
   });
@@ -500,27 +540,48 @@ export async function moderationData(instructor: Instructor, lessonId: string): 
     spots: confusionSpots(await reportNotes(lessonId, position)),
     counts: {
       notes: visible.length,
-      questions: visible.filter((r) => r.kind === "QUESTION" && !r.parentId).length,
+      questions: visible.filter((r) => r.kind === "QUESTION" && !r.reply).length,
       learners: new Set(visible.map((r) => r.learnerId)).size,
     },
   };
 }
 
-export type ModResult = { ok: true; data: ModData; changedLearnerId?: string | null } | Fail;
+/** `changedLearnerIds`: learners whose points this change touched */
+export type ModResult = { ok: true; data: ModData; changedLearnerIds?: string[] } | Fail;
 
 async function fresh(
   instructor: Instructor,
   lessonId: string,
-  changedLearnerId?: string | null,
+  changedLearnerIds?: string[],
 ): Promise<ModResult> {
   const data = await moderationData(instructor, lessonId);
-  return data ? { ok: true, data, changedLearnerId } : fail(GONE);
+  return data ? { ok: true, data, changedLearnerIds } : fail(GONE);
+}
+
+/** The author of a note and the authors of its replies: a hide or a removal changes all their counts. */
+async function threadAuthors(note: { id: string; learnerId: string | null }): Promise<string[]> {
+  const replies = await db.annotation.findMany({
+    where: { parentId: note.id, learnerId: { not: null } },
+    select: { learnerId: true },
+    distinct: ["learnerId"],
+  });
+  return [...new Set([note.learnerId, ...replies.map((r) => r.learnerId)])].filter(
+    (id): id is string => typeof id === "string",
+  );
 }
 
 async function ownedNote(instructor: Instructor, lessonId: string, noteId: string) {
   return db.annotation.findFirst({
     where: { id: noteId, lessonId, lesson: { ownerId: instructor.id, archivedAt: null } },
-    select: { id: true, learnerId: true, parentId: true, clipId: true, timeSec: true, groupId: true },
+    select: {
+      id: true,
+      learnerId: true,
+      parentId: true,
+      reply: true,
+      clipId: true,
+      timeSec: true,
+      groupId: true,
+    },
   });
 }
 
@@ -533,7 +594,7 @@ export async function setNoteHidden(
   const note = await ownedNote(instructor, lessonId, noteId);
   if (!note) return fail("That note is no longer here.");
   await db.annotation.update({ where: { id: note.id }, data: { hidden } });
-  return fresh(instructor, lessonId, note.learnerId);
+  return fresh(instructor, lessonId, await threadAuthors(note));
 }
 
 export async function removeNote(
@@ -543,11 +604,13 @@ export async function removeNote(
 ): Promise<ModResult> {
   const note = await ownedNote(instructor, lessonId, noteId);
   if (!note) return fail("That note is no longer here.");
+  const authors = await threadAuthors(note);
+  // Replies first: the database would otherwise only cut their link to the note.
   await db.$transaction([
     db.annotation.deleteMany({ where: { lessonId, parentId: note.id } }),
     db.annotation.delete({ where: { id: note.id } }),
   ]);
-  return fresh(instructor, lessonId, note.learnerId);
+  return fresh(instructor, lessonId, authors);
 }
 
 export async function instructorReply(
@@ -559,7 +622,7 @@ export async function instructorReply(
   const body = noteBodySchema.safeParse(rawBody);
   if (!body.success) return fail(body.error.issues[0]?.message ?? "Write something first.");
   const note = await ownedNote(instructor, lessonId, noteId);
-  if (!note || note.parentId) return fail("That note is no longer here.");
+  if (!note || note.reply) return fail("That note is no longer here.");
   await db.annotation.create({
     data: {
       lessonId,
@@ -568,6 +631,7 @@ export async function instructorReply(
       body: body.data,
       instructorId: instructor.id,
       parentId: note.id,
+      reply: true,
       groupId: note.groupId,
     },
   });
@@ -610,7 +674,12 @@ export async function removeGroup(
   if (group._count.annotations > 0) {
     return fail("This group has notes. Remove its notes first, so they do not show to the whole class.");
   }
-  await db.group.delete({ where: { id: group.id } });
+  try {
+    await db.group.delete({ where: { id: group.id } });
+  } catch {
+    // A note landed in the group a moment ago. The database keeps the group.
+    return fail("This group has notes. Remove its notes first, so they do not show to the whole class.");
+  }
   return fresh(instructor, lessonId);
 }
 
@@ -702,27 +771,28 @@ export async function generateReport(
   const { system, user, included, total } = built.prompt;
   const asked = await runClaude(instructor, lessonId, { system, user });
   if (!asked.ok) return asked;
-  const report = asked.text.trim();
-  if (!report) return fail("Claude sent back an empty report. Try again, or use the copy and paste path.");
-  return { ok: true, report: report.slice(0, 20_000), included, total };
+  const text = asked.text.trim();
+  if (!text) return fail("Claude sent back an empty report. Try again, or use the copy and paste path.");
+  const cut = asked.stop === "max_tokens" ? "\n\n[The report was cut off here because it ran long.]" : "";
+  return { ok: true, report: text.slice(0, 20_000) + cut, included, total };
 }
 
 /**
- * After a learner's notes change: rewrite the stored totals of their attempts. Returns true when
- * notes carry points, so the caller knows to send the new score to the LMS.
+ * After notes change: rewrite the stored attempt totals of the learners it touched. Returns
+ * the learners whose new score should go to the LMS (none when notes carry no points).
  */
-export async function refreshScores(
-  lessonId: string,
-  learnerId: string | null | undefined,
-): Promise<boolean> {
-  if (!learnerId) return false;
+export async function refreshScores(lessonId: string, learnerIds: string[]): Promise<string[]> {
+  if (learnerIds.length === 0) return [];
   const lesson = await db.lesson.findUnique({ where: { id: lessonId }, select: { settings: true } });
-  if (!lesson || !notesScored(parseLessonSettings(lesson.settings))) return false;
-  const attempts = await db.attempt.findMany({ where: { lessonId, learnerId }, select: { id: true } });
-  if (attempts.length === 0) return false;
+  if (!lesson || !notesScored(parseLessonSettings(lesson.settings))) return [];
+  const attempts = await db.attempt.findMany({
+    where: { lessonId, learnerId: { in: learnerIds } },
+    select: { id: true, learnerId: true, learner: { select: { isPreview: true } } },
+  });
+  if (attempts.length === 0) return [];
   await recompute(
     lessonId,
     attempts.map((a) => a.id),
   );
-  return true;
+  return [...new Set(attempts.filter((a) => !a.learner.isPreview).map((a) => a.learnerId))];
 }

@@ -378,6 +378,8 @@ model Annotation {
   learnerId    String?
   instructorId String?
   parentId     String?
+  /// True for a reply, also after its first note is gone (parentId is then null)
+  reply        Boolean        @default(false)
   /// The group that sees this thread. Null means everyone on the lesson.
   groupId      String?
   hidden       Boolean        @default(false)
@@ -390,7 +392,7 @@ model Annotation {
   // SetNull: deleting one learner's note must not delete classmates' replies.
   parent     Annotation?      @relation("NoteThread", fields: [parentId], references: [id], onDelete: SetNull)
   replies    Annotation[]     @relation("NoteThread")
-  group      Group?           @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group      Group?           @relation(fields: [groupId], references: [id], onDelete: NoAction)
   votes      AnnotationVote[]
 
   @@index([lessonId, createdAt])

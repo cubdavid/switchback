@@ -14,7 +14,7 @@
 | 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    | Done   |
 | 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 | Done   |
 | 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             | Done   |
-| 10  | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report                                                                                                                |        |
+| 10  | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report                                                                                                                | Done   |
 | 11  | Hardening and deploy: security review, rate limits, backups, privacy page, production deploy with owner approval                                                                                                                                        |        |
 | 12  | Optional extras from the Later list, one at a time, only when asked                                                                                                                                                                                     |        |
 
@@ -103,3 +103,7 @@ See `prisma/schema.prisma`. Summary:
 | 2026-12-11 | LTI students are matched by platform plus LTI user ID. Teachers launch as preview learners | The LMS verifies who the person is. A teacher's own answers never reach a gradebook |
 | 2026-12-11 | The Deep Linking picker finds the instructor by the email the LMS sends (sign-in email or `User.lmsEmail`) | The instructor's session cookie does not travel into the LMS frame |
 | 2026-12-11 | LTI attempts are shared across course links (`Attempt.resourceLinkId` stays null). `GradeSync` rows record which links a student opened | One body of work per student per lesson. Each linked gradebook gets the same score |
+| 2026-12-11 | Class notes: whole class by default, optional instructor-made groups that learners pick once | Owner choice. Small classes need no setup |
+| 2026-12-11 | Participation points are all or nothing on a count of notes and replies, and live inside the lesson total | Owner choice. One number reaches Canvas, with no second assignment |
+| 2026-12-11 | Classmates see first name and last initial. The instructor sees full names | Owner choice. Least identity shared between students |
+| 2026-12-11 | The AI confusion report sends note text with names, emails and mentions removed. It is never stored | Owner choice. The one exception to "no learner data to Claude" |

@@ -313,7 +313,11 @@ function toResponseView(
   };
 }
 
-async function toSession(lesson: PlayableLesson, learner: Learner, attempt: AttemptRow): Promise<SessionState> {
+async function toSession(
+  lesson: PlayableLesson,
+  learner: Learner,
+  attempt: AttemptRow,
+): Promise<SessionState> {
   const extra = await notesPoints(lesson, learner.id);
   const open = attempt.status === "IN_PROGRESS";
   const byId = new Map(lesson.interactions.map((i) => [i.id, i]));

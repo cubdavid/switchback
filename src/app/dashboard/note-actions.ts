@@ -12,13 +12,13 @@ const SIGNED_OUT = { ok: false as const, error: "You are signed out. Sign in aga
 const id = (value: unknown) => String(value ?? "").slice(0, 100);
 type Fail = { ok: false; error: string };
 
-/** A hidden or removed note changes that learner's points. */
+/** A hidden or removed note changes the points of its author and of everyone who replied. */
 function settle(lessonId: string, result: notes.ModResult): notes.ModResult {
-  if (result.ok && result.changedLearnerId) {
-    const learnerId = result.changedLearnerId;
+  if (result.ok && result.changedLearnerIds?.length) {
+    const learnerIds = result.changedLearnerIds;
     after(async () => {
-      const scored = await notes.refreshScores(lessonId, learnerId).catch(() => false);
-      if (scored) await syncLessonWork(lessonId, [learnerId]).catch(() => undefined);
+      const changed = await notes.refreshScores(lessonId, learnerIds).catch(() => []);
+      if (changed.length > 0) await syncLessonWork(lessonId, changed).catch(() => undefined);
     });
   }
   return result.ok ? { ok: true, data: result.data } : result;

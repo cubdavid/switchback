@@ -45,16 +45,20 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
   const [replyBody, setReplyBody] = useState("");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  // Typing is never interrupted by the background refresh.
+  const [mention, setMention] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const busyRef = useRef(false);
+  // Counts changes made here. A background refresh that started before one is thrown away.
+  const changesRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
     const refresh = () => {
       if (busyRef.current) return;
+      const started = changesRef.current;
       loadNotes(slug, getToken())
         .then((next) => {
-          if (alive && !busyRef.current) setState(next);
+          if (alive && !busyRef.current && changesRef.current === started) setState(next);
         })
         // The next refresh tries again.
         .catch(() => undefined)
@@ -76,6 +80,7 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
   async function run(work: () => Promise<NotesResult>, done: string): Promise<boolean> {
     if (busyRef.current) return false;
     busyRef.current = true;
+    changesRef.current += 1;
     setBusy(true);
     setError("");
     setStatus("");
@@ -131,6 +136,8 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
     if (ok) {
       setReplyBody("");
       setReplyTo(null);
+      // The reply form is gone. Focus moves to the heading, not to the top of the page.
+      headingRef.current?.focus();
     }
   }
 
@@ -207,23 +214,42 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
               Reply
             </Button>
           )}
-          {note.mine && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              aria-label={`Delete your ${parent ? "reply" : "note"}`}
-              onClick={async () => {
-                const warn = !parent && note.replies.length > 0 ? " Replies to this note go with it." : "";
-                if (!window.confirm(`Delete this ${parent ? "reply" : "note"}?${warn}`)) return;
-                const ok = await run(() => deleteNote(slug, note.id, getToken()), "Deleted.");
-                if (ok) headingRef.current?.focus();
-              }}
-            >
-              Delete
-            </Button>
-          )}
+          {note.mine &&
+            // A note others replied to stays. The replies are their work.
+            !(!parent && note.replies.some((r) => !r.mine)) &&
+            (confirmDelete === note.id ? (
+              <span className="flex flex-wrap items-center gap-2 text-sm">
+                Delete this {parent ? "reply" : "note"} for good?
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={busy}
+                  autoFocus
+                  onClick={async () => {
+                    const ok = await run(() => deleteNote(slug, note.id, getToken()), "Deleted.");
+                    setConfirmDelete(null);
+                    if (ok) headingRef.current?.focus();
+                  }}
+                >
+                  Yes, delete
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>
+                  Keep it
+                </Button>
+              </span>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                aria-label={`Delete your ${parent ? "reply" : "note"}`}
+                onClick={() => setConfirmDelete(note.id)}
+              >
+                Delete
+              </Button>
+            ))}
         </div>
       </div>
     );
@@ -247,7 +273,7 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
           <p className="text-sm" data-testid="notes-progress">
             {state.progress.met
               ? `Done. You earned ${state.progress.maxScore} of ${state.progress.maxScore} points for taking part.`
-              : `Worth ${state.progress.maxScore} ${state.progress.maxScore === 1 ? "point" : "points"}: ${state.progress.target} So far: ${state.progress.notes} ${state.progress.notes === 1 ? "note" : "notes"} and ${state.progress.replies} ${state.progress.replies === 1 ? "reply" : "replies"}.`}
+              : `Worth ${state.progress.maxScore} ${state.progress.maxScore === 1 ? "point" : "points"}. Post ${state.progress.target} to earn them. So far: ${state.progress.notes} ${state.progress.notes === 1 ? "note" : "notes"} and ${state.progress.replies} ${state.progress.replies === 1 ? "reply" : "replies"}.`}
           </p>
         )}
       </div>
@@ -255,7 +281,7 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
       <div
         role="status"
         aria-live="polite"
-        className="text-sm text-muted-foreground empty:hidden"
+        className="min-h-5 text-sm text-muted-foreground"
         data-testid="notes-status"
       >
         {status}
@@ -271,7 +297,10 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (group) void run(() => chooseGroup(slug, group, getToken()), "You joined the group.");
+            if (!group) return;
+            void run(() => chooseGroup(slug, group, getToken()), "You joined the group.").then((ok) => {
+              if (ok) headingRef.current?.focus();
+            });
           }}
         >
           <Label htmlFor={`${id}-group`}>Pick your group to see and post notes</Label>
@@ -340,14 +369,8 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
                   <select
                     id={`${id}-mention`}
                     className={selectClass}
-                    value=""
-                    onChange={(event) => {
-                      if (!event.target.value) return;
-                      setBody(
-                        (text) => `${text}${text && !/\s$/.test(text) ? " " : ""}@${event.target.value} `,
-                      );
-                      bodyRef.current?.focus();
-                    }}
+                    value={mention}
+                    onChange={(event) => setMention(event.target.value)}
                   >
                     <option value="">Choose a name</option>
                     {state.people.map((name) => (
@@ -356,6 +379,19 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
                       </option>
                     ))}
                   </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!mention}
+                    onClick={() => {
+                      setBody((text) => `${text}${text && !/\s$/.test(text) ? " " : ""}@${mention} `);
+                      setMention("");
+                      bodyRef.current?.focus();
+                    }}
+                  >
+                    Insert mention
+                  </Button>
                 </span>
               )}
               <Button type="submit" size="sm" disabled={busy || !body.trim()}>

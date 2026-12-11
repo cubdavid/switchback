@@ -455,9 +455,89 @@ Open items (Stage 11):
 - The audit ran in Chromium with axe and by code review. No screen reader session (NVDA,
   JAWS, VoiceOver) and no Safari run happened here.
 
+### Stage 10: class notes (social video annotation)
+
+Learner side (video lesson page, under the video and the transcript):
+
+- "Class notes": a learner posts a note or a question pinned to the current video time. Notes
+  list in video order. "Go to 0:42" moves the video and follows the skip-ahead rule.
+- Replies (one level), upvotes (not on your own post), a "Mention a classmate" picker and a
+  "Mentions you" badge. The list refreshes every 30 seconds.
+- A learner deletes their own post, with a confirm step on the page. A note that others replied
+  to stays, because the replies are their work and their points. The instructor removes those.
+- Classmates see a first name and last initial ("Maria G."). Full names, emails and learner IDs
+  never reach another learner's browser.
+- Limits: 2,000 characters, 3 seconds between posts, 200 posts per learner and 5,000 per lesson.
+- Nothing is drawn over the player.
+
+Instructor side (lesson editor):
+
+- Settings, "Class notes": turn notes on, set points and the target (notes needed, replies
+  needed). All or nothing, quantity only.
+- New "Class notes" section: every post with full names, Hide and Show, Remove, reply as
+  Instructor, the roster with each learner's counts and points.
+- Groups: with none, the whole class shares one set of notes. With groups, each learner picks one
+  once and sees only that group's notes plus posts made for everyone (instructor replies follow
+  the note's group, and posts made before any group existed stay visible to all). The instructor
+  moves learners in the roster. A group with posts is not removable.
+- "Where learners got stuck": 30-second windows ranked on the site, questions weighted three
+  times a note, plus one per upvote. No AI needed.
+- AI confusion report: "Copy the report prompt (free)" for the instructor's own Claude chat, and
+  "Write the report with Claude" when the site has an API key. Names, emails and mentions are
+  removed first. The report shows once and is never stored. One-click runs share the daily limit
+  with question drafts (`runClaude` in `src/server/ai-drafts.ts`).
+
+Scores:
+
+- Participation points are part of every total: the player, the gradebook (with a "Class notes"
+  line and a CSV column), Canvas CSV and Send grades, Trails, LTI score sync and the SCORM score.
+  One helper feeds them all (`src/server/notes-score.ts`, `attemptTotals` third argument).
+- A hidden or removed post stops counting at once. Stored attempt totals are rewritten and the
+  LMS score is sent again.
+
+Data: `Annotation`, `AnnotationVote`, `Group`, `GroupMember` (migrations `class_notes` and
+`class_notes_replies`, row level
+security on, every learner row cascades on learner delete). Settings: `notesEnabled`,
+`notesPoints`, `notesTargetNotes`, `notesTargetReplies`.
+
+Code: `src/lib/notes/notes.ts` (tested), `src/server/notes.ts`, `src/server/notes-score.ts`,
+`src/app/l/[slug]/note-actions.ts`, `src/app/dashboard/note-actions.ts`,
+`src/components/player/notes-panel.tsx`, `src/components/editor/notes-admin.tsx`,
+`e2e/notes.spec.ts`.
+
+Fixed after the Stage 10 review: replies turning into top-level notes after a delete, points of
+reply authors not refreshed after a hide or removal, points for nothing with both targets at
+zero, name removal blanking ordinary words ("will", "may") and missing short names, the mention
+picker and the roster group picker acting on every arrow key, post limits open to parallel
+requests, a double click on "Join group", a group removed while a note lands in it, a stale
+refresh hiding a new post, focus lost after a reply, preview upvotes in real counts, an email
+typed as a name shown to classmates, browser confirm dialogs inside the LMS frame.
+
+Not proven: a real Claude API call for the report, real Canvas score sync after a post.
+
+Open items (Stage 11):
+
+- The AI report sends student writing (names removed) off the site. The owner checks USU policy
+  before using it with a real class.
+- Name removal is pattern matching. A nickname or a name the roster does not hold stays in the
+  text.
+- The gradebook adds up one person's posts across sign-ins with the same email. The learner's own
+  panel, LTI and SCORM count per sign-in. LTI learners have one sign-in, so this touches
+  share-link learners only.
+- Stored attempt totals (read by SCORM) refresh when a post is added, hidden or removed. They do
+  not refresh when the instructor changes the points or target, or when a learner record is
+  deleted. The gradebook, Canvas and LTI compute live. A SCORM learner gets new points on the
+  next open of the lesson.
+- A learner moved to another group no longer sees their old notes. They still count.
+- Anyone with the share link is able to fill the 5,000 post limit of a lesson. Rate limits come
+  in Stage 11.
+- The 30 second refresh reloads the whole list.
+- No email or push notice for a mention. The badge shows on the next visit.
+- Notes are for video lessons only, not Trail quiz sections.
+
 ## Next
 
-Stage 10, social video annotation.
+Stage 11, hardening and deploy.
 
 ## How to run
 

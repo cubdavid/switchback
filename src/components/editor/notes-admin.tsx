@@ -147,6 +147,7 @@ export function NotesAdmin({ lessonId, aiReady, aiLimit, manyClips }: Props) {
         {!parent && note.kind === "QUESTION" && <Badge>Question</Badge>}
         {!parent && note.groupName && <Badge variant="outline">{note.groupName}</Badge>}
         {note.hidden && <Badge variant="secondary">Hidden from learners</Badge>}
+        {note.orphan && <Badge variant="outline">Reply to a removed note</Badge>}
         <span className="text-muted-foreground">
           {note.votes} {note.votes === 1 ? "upvote" : "upvotes"}
         </span>
@@ -218,14 +219,14 @@ export function NotesAdmin({ lessonId, aiReady, aiLimit, manyClips }: Props) {
         {data.counts.learners === 1 ? "learner" : "learners"}, {data.counts.questions}{" "}
         {data.counts.questions === 1 ? "question" : "questions"}.{" "}
         {data.scored
-          ? `Worth ${data.points} ${data.points === 1 ? "point" : "points"}. ${data.target}`
+          ? `Worth ${data.points} ${data.points === 1 ? "point" : "points"} for ${data.target}.`
           : "Notes carry no points on this lesson."}
       </p>
 
       <div
         role="status"
         aria-live="polite"
-        className="text-sm font-medium empty:hidden"
+        className="text-sm font-medium min-h-5"
         data-testid="notes-admin-status"
       >
         {status}
@@ -287,7 +288,7 @@ export function NotesAdmin({ lessonId, aiReady, aiLimit, manyClips }: Props) {
         <div
           role="status"
           aria-live="polite"
-          className="text-sm font-medium empty:hidden"
+          className="text-sm font-medium min-h-5"
           data-testid="report-status"
         >
           {reportNote}
@@ -422,25 +423,19 @@ export function NotesAdmin({ lessonId, aiReady, aiLimit, manyClips }: Props) {
                     </th>
                     {data.groups.length > 0 && (
                       <td className="py-2 pr-4">
-                        <select
-                          className={selectClass}
-                          aria-label={`Group for ${row.name}`}
-                          value={row.groupId ?? ""}
-                          disabled={busy}
-                          onChange={(event) =>
+                        <GroupCell
+                          key={`${row.learnerId}-${row.groupId ?? ""}`}
+                          name={row.name}
+                          groupId={row.groupId}
+                          groups={data.groups}
+                          busy={busy}
+                          onSave={(groupId) =>
                             run(
-                              () => groupAssign(lessonId, row.learnerId, event.target.value || null),
+                              () => groupAssign(lessonId, row.learnerId, groupId),
                               `Group saved for ${row.name}.`,
                             )
                           }
-                        >
-                          <option value="">No group yet</option>
-                          {data.groups.map((g) => (
-                            <option key={g.id} value={g.id}>
-                              {g.name}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </td>
                     )}
                     <td className="py-2 pr-4 tabular-nums">{row.notes}</td>
@@ -496,6 +491,7 @@ export function NotesAdmin({ lessonId, aiReady, aiLimit, manyClips }: Props) {
                       if (await run(() => noteReply(lessonId, note.id, replyBody), "Reply posted.")) {
                         setReplyBody("");
                         setReplyTo(null);
+                        listHeadingRef.current?.focus();
                       }
                     }}
                   >
@@ -525,5 +521,49 @@ export function NotesAdmin({ lessonId, aiReady, aiLimit, manyClips }: Props) {
         )}
       </section>
     </div>
+  );
+}
+
+/** The group picker of one roster row. Nothing is saved until the instructor presses Save. */
+function GroupCell({
+  name,
+  groupId,
+  groups,
+  busy,
+  onSave,
+}: {
+  name: string;
+  groupId: string | null;
+  groups: { id: string; name: string }[];
+  busy: boolean;
+  onSave: (groupId: string | null) => void;
+}) {
+  const [value, setValue] = useState(groupId ?? "");
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <select
+        className={selectClass}
+        aria-label={`Group for ${name}`}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      >
+        <option value="">No group yet</option>
+        {groups.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+          </option>
+        ))}
+      </select>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={busy || value === (groupId ?? "")}
+        aria-label={`Save group for ${name}`}
+        onClick={() => onSave(value || null)}
+      >
+        Save group
+      </Button>
+    </span>
   );
 }

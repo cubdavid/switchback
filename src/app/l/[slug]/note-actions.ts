@@ -19,10 +19,10 @@ async function context(slug: string, token?: string | null) {
 }
 
 /** New points reach the stored attempt and the LMS after the response is sent. */
-function scoreChanged(lessonId: string, learner: { id: string; isPreview?: boolean }) {
+function scoreChanged(lessonId: string, learner: { id: string }) {
   after(async () => {
-    const scored = await notes.refreshScores(lessonId, learner.id).catch(() => false);
-    if (scored && !learner.isPreview) await syncLessonWork(lessonId, [learner.id]).catch(() => undefined);
+    const changed = await notes.refreshScores(lessonId, [learner.id]).catch(() => []);
+    if (changed.length > 0) await syncLessonWork(lessonId, changed).catch(() => undefined);
   });
 }
 

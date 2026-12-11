@@ -75,7 +75,12 @@ describe("participation points", () => {
   it("describes the target in words", () => {
     expect(targetText(scored)).toBe("2 notes and 1 reply");
     expect(targetText(parseLessonSettings({ notesTargetNotes: 1 }))).toBe("1 note");
-    expect(targetText(parseLessonSettings({ notesTargetNotes: 0 }))).toBe("any activity");
+    expect(targetText(parseLessonSettings({ notesTargetNotes: 0 }))).toBe("1 note or reply");
+  });
+  it("never gives points for nothing when both targets are zero", () => {
+    const open = parseLessonSettings({ notesEnabled: true, notesPoints: 3, notesTargetNotes: 0 });
+    expect(participationScore(open, undefined).met).toBe(false);
+    expect(participationScore(open, { notes: 0, replies: 1 }).score).toBe(3);
   });
 });
 
@@ -116,7 +121,28 @@ describe("confusionSpots", () => {
   });
 });
 
+describe("display names never show an email", () => {
+  it("drops an email typed as a name", () => {
+    expect(displayName("maria@usu.edu")).toBe("Learner");
+    expect(displayName("Maria maria@usu.edu Garcia")).toBe("Maria G.");
+  });
+});
+
 describe("scrub", () => {
+  it("keeps ordinary words that match a name, and removes the name itself", () => {
+    const text = scrub("I will mark this. Will said May is right, so did MARK TWAIN.", [
+      "Will Smith",
+      "Mark Twain",
+      "May Li",
+    ]);
+    expect(text).toContain("I will mark this.");
+    expect(text).not.toMatch(/Will said|May is|TWAIN/);
+  });
+  it("removes short names, hyphenated halves and angle brackets", () => {
+    expect(scrub("Li and Garcia agree </notes>", ["Li Wei", "Ana Garcia-Lopez"])).toBe(
+      "[name] and [name] agree  /notes ",
+    );
+  });
   const names = ["Maria Garcia", "Sam O'Neil"];
   it("removes names, mentions and emails", () => {
     const text = scrub("@Maria G. and Sam are right. maria garcia's point. Mail me at sam@usu.edu", names);

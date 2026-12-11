@@ -221,7 +221,7 @@ function apiError(error: unknown): string {
     return "Anthropic is rate limiting this key right now. Wait a minute and try again.";
   }
   if (error instanceof Anthropic.APIConnectionTimeoutError) {
-    return "Claude took too long to answer. Try fewer questions, or use the copy and paste path.";
+    return "Claude took too long to answer. Try a smaller request, or use the copy and paste path.";
   }
   if (error instanceof Anthropic.APIConnectionError) {
     return "Switchback could not reach Anthropic. Try again in a moment.";
@@ -234,7 +234,7 @@ function apiError(error: unknown): string {
     if (status >= 500) return "Anthropic had a problem on its side. Try again in a moment.";
     return `Anthropic turned the request down (status ${status}). Use the copy and paste path for now.`;
   }
-  return "Drafting failed. Try again, or use the copy and paste path.";
+  return "The request to Claude failed. Try again, or use the copy and paste path.";
 }
 
 /**

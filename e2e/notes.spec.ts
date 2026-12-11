@@ -102,6 +102,7 @@ test.describe.serial("class notes", () => {
     await noah.waitForTimeout(3200);
     await seek(noah, 15);
     await noah.getByLabel("Mention a classmate").selectOption("Mia G.");
+    await noah.getByRole("button", { name: "Insert mention" }).click();
     await expect(noah.getByLabel("Add a note at the current video time")).toHaveValue("@Mia G. ");
     await noah.getByLabel("Add a note at the current video time").pressSequentially("good question");
     await noah.getByRole("button", { name: "Post note" }).click();
@@ -128,13 +129,17 @@ test.describe.serial("class notes", () => {
     await page.waitForTimeout(3200);
     await post(page, "Scratch note");
     await expect(noteList(page)).toHaveCount(3);
-    page.once("dialog", (dialog) => dialog.accept());
-    await noteList(page)
-      .filter({ hasText: "Scratch note" })
-      .getByRole("button", { name: "Delete your note" })
-      .click();
+    const scratch = noteList(page).filter({ hasText: "Scratch note" });
+    await scratch.getByRole("button", { name: "Delete your note" }).click();
+    await scratch.getByRole("button", { name: "Yes, delete" }).click();
     await expect(page.getByTestId("notes-status")).toHaveText("Deleted.");
     await expect(noteList(page)).toHaveCount(2);
+    // A note that a classmate replied to has no Delete button: the reply is their work.
+    await expect(
+      noteList(page)
+        .filter({ hasText: "Why does groundwater" })
+        .getByRole("button", { name: "Delete your note" }),
+    ).toHaveCount(0);
     await noah.context().close();
   });
 
@@ -148,7 +153,7 @@ test.describe.serial("class notes", () => {
     await signIn(page);
     await openNotesAdmin(page, "E2E notes lesson");
     await expect(page.getByTestId("notes-summary")).toContainText("4 posts from 2 learners, 1 question.");
-    await expect(page.getByTestId("notes-summary")).toContainText("Worth 5 points.");
+    await expect(page.getByTestId("notes-summary")).toContainText("Worth 5 points for 1 note and 1 reply.");
 
     // Full names for the instructor, and the roster with points.
     const list = page.getByTestId("mod-list");
@@ -261,7 +266,8 @@ test.describe.serial("class notes", () => {
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Remove group Ridge" }).click();
     await expect(main(page).getByRole("alert")).toContainText("This group has notes");
-    await page.getByLabel("Group for Quinn Vale").selectOption({ label: "Ridge" });
+    await page.getByLabel("Group for Quinn Vale", { exact: true }).selectOption({ label: "Ridge" });
+    await page.getByRole("button", { name: "Save group for Quinn Vale" }).click();
     await expect(page.getByTestId("notes-admin-status")).toHaveText("Group saved for Quinn Vale.");
     await quinn.reload();
     await expect(noteList(quinn)).toHaveCount(1);

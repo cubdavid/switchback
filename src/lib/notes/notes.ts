@@ -49,14 +49,18 @@ export type NoteView = {
  * anyone who has it, so full names stay with the instructor.
  */
 export function displayName(fullName: string): string {
-  let name = fullName.replace(/\s+/g, " ").trim();
+  // Someone who typed an email as their name does not show it to the class.
+  let name = fullName
+    .replace(/\S*@\S*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   // "Garcia, Maria" as some rosters write it.
   const comma = /^([^,]+),\s*(.+)$/.exec(name);
   if (comma) name = `${comma[2]} ${comma[1]}`;
   const parts = name.split(" ").filter(Boolean);
   if (parts.length === 0) return "Learner";
   const first = parts[0];
-  if (parts.length === 1) return first;
+  if (parts.length === 1) return [...first].slice(0, 24).join("");
   const initial = [...parts[parts.length - 1]][0]?.toUpperCase() ?? "";
   return initial ? `${first} ${initial}.` : first;
 }
@@ -86,8 +90,11 @@ export function participationScore(
   done: Participation | undefined,
 ): ParticipationScore {
   if (!notesScored(settings)) return { score: 0, maxScore: 0, met: false };
+  const notes = done?.notes ?? 0;
+  const replies = done?.replies ?? 0;
+  // With both targets at zero, one post of either kind earns the points. Nobody earns them for nothing.
   const met =
-    (done?.notes ?? 0) >= settings.notesTargetNotes && (done?.replies ?? 0) >= settings.notesTargetReplies;
+    notes >= settings.notesTargetNotes && replies >= settings.notesTargetReplies && notes + replies >= 1;
   return { score: met ? settings.notesPoints : 0, maxScore: settings.notesPoints, met };
 }
 
@@ -98,7 +105,7 @@ export function targetText(settings: LessonSettings): string {
     settings.notesTargetNotes > 0 ? unit(settings.notesTargetNotes, "note", "notes") : "",
     settings.notesTargetReplies > 0 ? unit(settings.notesTargetReplies, "reply", "replies") : "",
   ].filter(Boolean);
-  return parts.length ? parts.join(" and ") : "any activity";
+  return parts.length ? parts.join(" and ") : "1 note or reply";
 }
 
 // ---------- Confusion report ----------
@@ -185,22 +192,46 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
  * every name on the list (full names, first names and display names of the people on the lesson).
  */
 export function scrub(body: string, names: string[]): string {
-  let text = body.replace(EMAIL, "[email]");
-  const words = new Set<string>();
+  return scrubber(names)(body);
+}
+
+const escape = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const EDGE_START = "(?<![\\p{L}\\p{N}])";
+const EDGE_END = "(?![\\p{L}\\p{N}])";
+
+/**
+ * Builds the name remover once for a whole report. Full names and display names ("Maria G.")
+ * match in any letter case. A single name part matches only with its capital, so a learner
+ * named Will or May does not blank out the words "will" and "may".
+ */
+export function scrubber(names: string[]): (body: string) => string {
+  const whole = new Set<string>();
+  const parts = new Set<string>();
   for (const name of names) {
     const clean = name.replace(/\s+/g, " ").trim();
-    if (clean.length >= 2) words.add(clean);
-    words.add(displayName(clean));
-    for (const part of clean.split(/[\s,]+/)) if (part.length >= 3) words.add(part);
+    if (clean.length < 2) continue;
+    whole.add(clean);
+    whole.add(displayName(clean));
+    for (const part of clean.split(/[\s,-]+/)) {
+      if ([...part].length >= 2) parts.add(part[0].toUpperCase() + part.slice(1));
+    }
   }
-  const ordered = [...words].filter(Boolean).sort((a, b) => b.length - a.length);
-  for (const word of ordered) {
-    const pattern = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    text = text.replace(new RegExp(`@?(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "giu"), "[name]");
-  }
-  // Any mention left over (a name that is not on the list).
-  text = text.replace(/@[\p{L}][\p{L}'-]*(?: [\p{Lu}]\.)?/gu, "[name]");
-  return text.replace(/(\[name\]\s*){2,}/g, "[name] ");
+  const longestFirst = (a: string, b: string) => b.length - a.length;
+  const alternation = (words: Set<string>) =>
+    [...words].filter(Boolean).sort(longestFirst).map(escape).join("|");
+  const wholeRe = whole.size
+    ? new RegExp(`@?${EDGE_START}(?:${alternation(whole)})${EDGE_END}`, "giu")
+    : null;
+  const partRe = parts.size ? new RegExp(`@?${EDGE_START}(?:${alternation(parts)})${EDGE_END}`, "gu") : null;
+  return (body) => {
+    // Angle brackets go, so a note cannot close the data tag of the prompt.
+    let text = body.replace(/[<>]/g, " ").replace(EMAIL, "[email]");
+    if (wholeRe) text = text.replace(wholeRe, "[name]");
+    if (partRe) text = text.replace(partRe, "[name]");
+    // Any mention left over (a name that is not on the list).
+    text = text.replace(/@[\p{L}][\p{L}'-]*(?: [\p{Lu}]\.)?/gu, "[name]");
+    return text.replace(/(\[name\]\s*){2,}/g, "[name] ");
+  };
 }
 
 function clock(totalSec: number): string {
@@ -230,12 +261,13 @@ export function reportPrompt(input: {
   const ranked = [...learnerNotes].sort(
     (a, b) => Number(b.kind === "QUESTION") - Number(a.kind === "QUESTION") || b.votes - a.votes,
   );
+  const clean = scrubber(input.names);
   const lines: { at: number; clip: number; text: string }[] = [];
   let size = 0;
   for (const note of ranked) {
     const text = `- [Video ${note.clipPosition + 1} at ${clock(note.timeSec)}] ${
       note.kind === "QUESTION" ? "QUESTION" : "note"
-    } (${note.votes} upvotes, ${note.replyCount} replies): ${scrub(note.body, input.names).replace(/\s+/g, " ")}`;
+    } (${note.votes} upvotes, ${note.replyCount} replies): ${clean(note.body).replace(/\s+/g, " ")}`;
     if (size + text.length > MAX_REPORT_CHARS) break;
     size += text.length;
     lines.push({ at: note.timeSec, clip: note.clipPosition, text });

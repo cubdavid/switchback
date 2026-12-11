@@ -64,6 +64,12 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   `src/app/dashboard/ai-actions.ts`: its server actions.
   `src/components/editor/ai-drafts-panel.tsx`: the UI. `e2e/support/fake-anthropic.mjs`: stand-in
   Anthropic API for tests.
+- `src/lib/notes/notes.ts`: class notes logic: display names, participation points, confusion
+  spots, name removal and the report prompt (tested). `src/server/notes.ts`: learner posts, votes
+  and groups, instructor moderation and the AI report. `src/server/notes-score.ts`: participation
+  points for every score total. `src/app/l/[slug]/note-actions.ts` and
+  `src/app/dashboard/note-actions.ts`: the server actions.
+  `src/components/player/notes-panel.tsx` and `src/components/editor/notes-admin.tsx`: the UI.
 - `src/lib/player/transcript.ts`: caption line and transcript logic (tested).
   `src/components/player/transcript-panel.tsx`: the UI, under the video.
 - `e2e/a11y.spec.ts`: axe on every screen plus a 320 pixel reflow check. Add each new screen to it.
@@ -106,6 +112,11 @@ Data and safety
 - AI drafts: send only the lesson title and captions to Claude, never learner data. A draft
   reaches the timeline only when the instructor adds it. The API key goes only to
   `api.anthropic.com` and never to the browser.
+- Class notes: classmates see a first name and last initial only. Never send another learner's
+  full name, email or ID to a learner's browser. The AI confusion report is the one case where
+  learner writing goes to Claude: note text only, after `scrub` removes names, emails and
+  mentions. Never store the report. Every place that totals a lesson score adds the participation
+  points from `src/server/notes-score.ts`.
 - Never run destructive commands (`migrate reset`, `db push --force-reset`, `DROP`, `TRUNCATE`)
   against anything other than a local or test database. Prisma also blocks these for AI agents
   without the owner's explicit consent. Respect the block.
