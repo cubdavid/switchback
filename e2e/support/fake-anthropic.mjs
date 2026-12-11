@@ -33,6 +33,9 @@ const answer = {
   ],
 };
 
+const REPORT =
+  "1. Most confusing moments\n0:30 to 1:00: students are unsure how groundwater reaches the stream (2 notes).\n\n3. What to do\nPost a short clarification about groundwater.";
+
 function send(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
@@ -53,12 +56,14 @@ createServer((req, res) => {
     state.calls += 1;
     state.last = JSON.parse(raw);
     state.betas = req.headers["anthropic-beta"] ?? null;
+    // The class notes report asks for plain text, not question drafts.
+    const report = JSON.stringify(state.last.system ?? "").includes("where students struggle");
     send(res, 200, {
       id: "msg_e2e",
       type: "message",
       role: "assistant",
       model: state.last.model,
-      content: [{ type: "text", text: "```json\n" + JSON.stringify(answer) + "\n```" }],
+      content: [{ type: "text", text: report ? REPORT : "```json\n" + JSON.stringify(answer) + "\n```" }],
       stop_reason: "end_turn",
       stop_sequence: null,
       usage: { input_tokens: 1200, output_tokens: 340 },

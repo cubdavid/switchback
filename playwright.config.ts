@@ -7,7 +7,7 @@ export const FAKE_AI_PORT = 4030;
 export const FAKE_CANVAS_TOKEN = "e2e-canvas-token-0001";
 export const MAGIC_LINK_FILE = ".tmp/e2e-magic-link.txt";
 export const E2E_INSTRUCTOR = "instructor@example.com";
-const TEST_DB =
+export const TEST_DB =
   process.env.TEST_DATABASE_URL ?? "postgresql://switchback:switchback@localhost:5432/switchback_test";
 
 const env = {

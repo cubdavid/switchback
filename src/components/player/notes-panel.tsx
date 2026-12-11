@@ -155,10 +155,9 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
               <button
                 type="button"
                 className="rounded-sm text-sm font-medium text-primary underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                aria-label={`Go to ${spokenClock(note.timeSec)}`}
                 onClick={() => goTo(note)}
               >
-                {cueClock(note.timeSec)}
+                Go to {cueClock(note.timeSec)}
               </button>
             ) : (
               <span className="text-muted-foreground">
@@ -181,7 +180,7 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
               size="sm"
               variant={note.voted ? "secondary" : "outline"}
               aria-pressed={note.voted}
-              aria-label={`Upvote the ${parent ? "reply" : "note"} from ${note.author}, ${note.votes} so far`}
+              aria-label={`Upvote (${note.votes}): ${parent ? "reply" : "note"} from ${note.author}`}
               disabled={busy}
               onClick={() =>
                 run(
@@ -190,7 +189,7 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
                 )
               }
             >
-              ▲ {note.votes}
+              Upvote ({note.votes})
             </Button>
           )}
           {!parent && (

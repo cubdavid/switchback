@@ -398,6 +398,30 @@ async function seedAi(ownerId: string) {
   });
 }
 
+/** Two lessons with class notes on: one worth points, one for the group tests. */
+async function seedNotes(ownerId: string) {
+  await db.learner.deleteMany({ where: { email: { endsWith: "@notes.example.com" } } });
+  const question = main.find((item) => item.type === "MULTIPLE_CHOICE")!;
+  await createLesson(
+    ownerId,
+    "e2e-notes",
+    "E2E notes lesson",
+    { notesEnabled: true, notesPoints: 5, notesTargetNotes: 1, notesTargetReplies: 1, allowSkipAhead: true },
+    [{ durationSec: 120, items: [{ ...question, timeSec: 100 }] }],
+  );
+  // For the accessibility checks, so their posts stay out of the tests above.
+  await createLesson(
+    ownerId,
+    "e2e-notes-a11y",
+    "E2E notes screens",
+    { notesEnabled: true, notesPoints: 2, allowSkipAhead: true },
+    [{ durationSec: 120, items: [] }],
+  );
+  await createLesson(ownerId, "e2e-notes-groups", "E2E notes groups", { notesEnabled: true }, [
+    { durationSec: 120, items: [] },
+  ]);
+}
+
 /** The stand-in LMS of the LTI tests, registered as a platform, and a lesson with a free response. */
 async function seedLti(ownerId: string) {
   const issuer = "http://localhost:4020";
@@ -488,6 +512,7 @@ async function run() {
   await seedLti(owner.id);
   await seedAi(owner.id);
   await seedCaptions(owner.id);
+  await seedNotes(owner.id);
   console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft, /l/e2e-grades, /t/e2e-trail");
 }
 

@@ -76,6 +76,16 @@ test("public and learner screens pass the automated accessibility checks", async
   await expect(page.getByTestId("transcript-status")).toContainText("match");
   await scan(page, "captions and transcript");
 
+  await page.goto("/l/e2e-notes-a11y");
+  await page.getByRole("button", { name: "Start lesson" }).click();
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+  await page.getByLabel("Add a note at the current video time").fill("What is a watershed?");
+  await page.getByLabel("This is a question").check();
+  await page.getByRole("button", { name: "Post note" }).click();
+  await expect(page.getByTestId("notes-list")).toBeVisible();
+  await page.getByRole("button", { name: "Reply to Axe A." }).click();
+  await scan(page, "class notes");
+
   await page.goto("/t/e2e-trail");
   await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
   await scan(page, "trail");
@@ -103,6 +113,19 @@ test("instructor screens pass the automated accessibility checks", async ({ page
     await page.getByRole("button", { name: section, exact: true }).click();
     await scan(page, `editor ${section}`);
   }
+
+  // Class notes section, with a group, the roster, a post and the report prompt.
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "E2E notes screens", exact: true }).click();
+  await page.getByRole("button", { name: "Class notes", exact: true }).click();
+  await expect(page.getByTestId("mod-list")).toBeVisible();
+  await page.getByLabel("New group name").fill("Ridge");
+  await page.getByRole("button", { name: "Add group" }).click();
+  await expect(page.getByTestId("group-list")).toBeVisible();
+  await page.getByRole("button", { name: "Copy the report prompt (free)" }).click();
+  await expect(page.getByTestId("report-prompt")).toBeVisible();
+  await page.getByRole("button", { name: "Reply to Axe Auditor" }).click();
+  await scan(page, "editor Class notes");
 
   await page.goto(`${lessonUrl}/grades`);
   await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
@@ -158,6 +181,10 @@ test.describe("reflow at 320 pixels", () => {
     await page.getByRole("button", { name: "Captions under the video" }).click();
     await page.getByRole("button", { name: "Show transcript" }).click();
     await fits(page, "captions and transcript");
+    await page.goto("/l/e2e-notes-a11y");
+    await page.getByRole("button", { name: "Start lesson" }).click();
+    await expect(page.getByTestId("notes-panel")).toBeVisible();
+    await fits(page, "class notes");
     await page.goto("/l/e2e");
     await page.getByRole("button", { name: "Start lesson" }).click();
     await page.getByTestId("fake-toggle").click();
@@ -181,6 +208,11 @@ test.describe("reflow at 320 pixels", () => {
       await page.getByRole("button", { name: section, exact: true }).click();
       await fits(page, `editor ${section}`);
     }
+    await page.goto("/dashboard");
+    await page.getByRole("link", { name: "E2E notes screens", exact: true }).click();
+    await page.getByRole("button", { name: "Class notes", exact: true }).click();
+    await expect(page.getByTestId("mod-list")).toBeVisible();
+    await fits(page, "editor Class notes");
     await page.goto(`${lessonUrl}/grades`);
     await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
     await fits(page, "lesson grades");
