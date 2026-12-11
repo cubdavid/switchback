@@ -1,0 +1,134 @@
+import { readFile, rm } from "node:fs/promises";
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { E2E_INSTRUCTOR, MAGIC_LINK_FILE } from "../playwright.config";
+
+// The automated part of the accessibility audit: axe checks every screen against WCAG 2.1 A and
+// AA. Keyboard and screen reader behavior is covered by the
+// other specs (focus moves, live regions) and by a manual review.
+
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+const problems: string[] = [];
+
+async function scan(page: Page, screen: string) {
+  const results = await new AxeBuilder({ page })
+    .withTags(TAGS)
+    // The stand-in video player exists only in tests.
+    .exclude('[data-testid="fake-player"]')
+    .analyze();
+  for (const v of results.violations) {
+    const where = v.nodes
+      .slice(0, 3)
+      .map((n) => `${n.target.join(" ")} :: ${n.failureSummary?.split("\n")[1]?.trim() ?? ""}`)
+      .join(" | ");
+    problems.push(`[${screen}] ${v.id} (${v.impact}): ${v.help} -> ${where}`);
+  }
+}
+
+function report() {
+  const found = [...problems];
+  problems.length = 0;
+  expect(found, found.join("\n")).toEqual([]);
+}
+
+async function signIn(page: Page) {
+  await rm(MAGIC_LINK_FILE, { force: true });
+  await page.goto("/signin");
+  await page.getByLabel("Email").fill(E2E_INSTRUCTOR);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await page.goto(await readFile(MAGIC_LINK_FILE, "utf8"));
+  await expect(page.getByRole("heading", { name: "Your lessons" })).toBeVisible();
+}
+
+const main = (page: Page) => page.locator("main:visible");
+
+test("public and learner screens pass the automated accessibility checks", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await scan(page, "home");
+  await page.goto("/signin");
+  await scan(page, "sign in");
+  await page.goto("/signin/check-email");
+  await scan(page, "check email");
+  await page.goto("/l/no-such-lesson");
+  await scan(page, "not found");
+
+  // Learner lesson: the join form, a question open, captions and the transcript.
+  await page.goto("/l/e2e");
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await scan(page, "lesson join form");
+  await page.getByLabel("Your name").fill("Axe Auditor");
+  await page.getByLabel("Email").fill("axe.auditor@example.com");
+  await page.getByRole("button", { name: "Start lesson" }).click();
+  await expect(page.getByTestId("fake-player")).toBeVisible();
+  await scan(page, "lesson playing");
+  await page.getByTestId("fake-toggle").click();
+  await expect(page.getByRole("heading", { name: "Poll", exact: true })).toBeFocused();
+  await scan(page, "lesson question open");
+
+  await page.goto("/l/e2e-captions");
+  await page.getByRole("button", { name: "Start lesson" }).click();
+  await expect(page.getByTestId("fake-player")).toBeVisible();
+  await page.getByRole("button", { name: "Captions under the video" }).click();
+  await page.getByRole("button", { name: "Show transcript" }).click();
+  await page.getByLabel("Search the transcript").fill("water");
+  await expect(page.getByTestId("transcript-status")).toContainText("match");
+  await scan(page, "captions and transcript");
+
+  await page.goto("/t/e2e-trail");
+  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await scan(page, "trail");
+  report();
+});
+
+test("instructor screens pass the automated accessibility checks", async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page);
+  await scan(page, "dashboard");
+
+  // Lesson editor: every section, with a question open in Build.
+  await page.getByRole("link", { name: "E2E AI lesson", exact: true }).click();
+  await expect(page.getByTestId("fake-player")).toBeVisible();
+  const lessonUrl = page.url();
+  await scan(page, "editor build");
+  await main(page)
+    .getByRole("button", { name: /Multiple Choice/ })
+    .first()
+    .click();
+  await expect(main(page).getByRole("heading", { name: "Edit Multiple Choice" })).toBeVisible();
+  await scan(page, "editor question form");
+  await main(page).getByRole("button", { name: "Close" }).click();
+  for (const section of ["AI drafts", "Settings", "Share"]) {
+    await page.getByRole("button", { name: section, exact: true }).click();
+    await scan(page, `editor ${section}`);
+  }
+
+  await page.goto(`${lessonUrl}/grades`);
+  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await scan(page, "lesson grades (empty)");
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "E2E grades lesson", exact: true }).click();
+  await page.goto(`${page.url()}/grades`);
+  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await scan(page, "lesson grades");
+
+  await page.goto("/dashboard/canvas");
+  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await scan(page, "canvas connection");
+  await page.goto("/dashboard/lti");
+  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await scan(page, "lti connection");
+
+  // Trail editor and Trail grades.
+  await page.goto("/dashboard");
+  await page.locator('main:visible a[href^="/dashboard/trails/"]').first().click();
+  await expect(page).toHaveURL(/\/dashboard\/trails\/[^/]+$/);
+  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+  const trailUrl = page.url();
+  await scan(page, "trail editor");
+  await page.goto(`${trailUrl}/grades`);
+  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await scan(page, "trail grades");
+  report();
+});

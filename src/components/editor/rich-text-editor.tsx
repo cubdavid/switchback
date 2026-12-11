@@ -137,17 +137,13 @@ export function RichTextEditor({ label, value, onChange, compact = false }: Prop
             "Subscript",
             active?.subscript ?? false,
             () => chain().unsetSuperscript().toggleSubscript().run(),
-            <span>
-              x<sub>2</sub>
-            </span>,
+            "Subscript",
           )}
           {tool(
             "Superscript",
             active?.superscript ?? false,
             () => chain().unsetSubscript().toggleSuperscript().run(),
-            <span>
-              x<sup>2</sup>
-            </span>,
+            "Superscript",
           )}
           {!compact && (
             <>
@@ -155,13 +151,13 @@ export function RichTextEditor({ label, value, onChange, compact = false }: Prop
                 "Bulleted list",
                 active?.bulletList ?? false,
                 () => chain().toggleBulletList().run(),
-                "• List",
+                "Bulleted list",
               )}
               {tool(
                 "Numbered list",
                 active?.orderedList ?? false,
                 () => chain().toggleOrderedList().run(),
-                "1. List",
+                "Numbered list",
               )}
               {tool("Link", active?.link ?? false, addLink, "Link")}
               {tool("Image", false, addImage, "Image")}
