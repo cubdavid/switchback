@@ -44,6 +44,12 @@ export async function getPlayableTrail(slug: string): Promise<PlayableTrail | nu
   return { ...trail, viewerIsOwner };
 }
 
+/** A published Trail as every learner sees it, whoever is signed in. Used for LMS scores. */
+export async function getPublishedTrailById(id: string): Promise<PlayableTrail | null> {
+  const trail = await db.trail.findUnique({ where: { id }, include: trailInclude });
+  return trail && trail.status === "PUBLISHED" ? { ...trail, viewerIsOwner: false } : null;
+}
+
 function legInputs(trail: PlayableTrail): LegInput[] {
   return trail.legs.map((leg) => {
     const base = { id: leg.id, title: leg.title, type: leg.type, counts: leg.counts };

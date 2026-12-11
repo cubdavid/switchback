@@ -1,6 +1,8 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
+import { syncTrailWork } from "@/server/lti";
 import * as play from "@/server/play";
 import * as trails from "@/server/trail-play";
 
@@ -47,5 +49,10 @@ export async function markPageRead(slug: string, legId: string): Promise<Simple>
   const trail = await trails.getPlayableTrail(String(slug));
   const learner = trail ? await play.resolveLearner() : null;
   if (!trail || !learner) return { ok: false, error: "Your session ended. Reload the page to continue." };
-  return trails.markTextDone(trail, learner, String(legId).slice(0, 100));
+  const result = await trails.markTextDone(trail, learner, String(legId).slice(0, 100));
+  // The last page read may finish the Trail: a learner who came from the LMS gets the score there.
+  if (result.ok && !learner.isPreview) {
+    after(() => syncTrailWork(trail.id, learner.id).catch(() => undefined));
+  }
+  return result;
 }

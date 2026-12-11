@@ -346,6 +346,45 @@ async function seedCanvas(ownerId: string) {
   }
 }
 
+/** The stand-in LMS of the LTI tests, registered as a platform, and a lesson with a free response. */
+async function seedLti(ownerId: string) {
+  const issuer = "http://localhost:4020";
+  await db.learner.deleteMany({ where: { ltiPlatform: { issuer } } });
+  await db.ltiPlatform.deleteMany({ where: { issuer } });
+  await db.ltiPlatform.deleteMany({ where: { clientId: { startsWith: "e2e-ui-" } } });
+  await db.ltiState.deleteMany({});
+  await db.user.update({ where: { id: ownerId }, data: { lmsEmail: null } });
+  await db.ltiPlatform.create({
+    data: {
+      name: "E2E LMS",
+      issuer,
+      clientId: "e2e-lti-client",
+      authEndpoint: `${issuer}/auth`,
+      tokenEndpoint: `${issuer}/token`,
+      jwksUri: `${issuer}/jwks`,
+    },
+  });
+  await createLesson(ownerId, "e2e-lti", "E2E LTI lesson", {}, [
+    {
+      durationSec: 4,
+      items: [
+        {
+          timeSec: 1,
+          type: "MULTIPLE_CHOICE",
+          prompt: "<p>Which process removes carbon dioxide?</p>",
+          config: {
+            choices: [
+              { id: "a", html: "Photosynthesis", correct: true },
+              { id: "b", html: "Volcanoes", correct: false },
+            ],
+          },
+        },
+        { timeSec: 2, type: "FREE_RESPONSE", prompt: "<p>Explain the autumn rise.</p>", config: {} },
+      ],
+    },
+  ]);
+}
+
 async function run() {
   const email = (process.env.INSTRUCTOR_EMAILS ?? "instructor@example.com")
     .split(",")[0]
@@ -394,6 +433,7 @@ async function run() {
   await seedGrades(owner.id);
   await seedCanvas(owner.id);
   await seedTrail(owner.id);
+  await seedLti(owner.id);
   console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft, /l/e2e-grades, /t/e2e-trail");
 }
 

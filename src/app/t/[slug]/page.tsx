@@ -6,6 +6,7 @@ import "katex/dist/katex.min.css";
 import { Rich } from "@/components/player/interaction-card";
 import { LessonPlayer } from "@/components/player/lesson-player";
 import { SiteHeader } from "@/components/site-header";
+import { LtiHandoff } from "@/components/player/lti-handoff";
 import { ScormBridge } from "@/components/player/scorm-bridge";
 import { QuizPlayer } from "@/components/trail/quiz-player";
 import { MarkRead, NotYou, SectionHeading, TrailJoin } from "@/components/trail/trail-client";
@@ -66,6 +67,7 @@ async function Trail({ params, searchParams }: { params: Promise<{ slug: string 
         )}
       </div>
 
+      <LtiHandoff />
       <ScormBridge kind="trail" slug={trail.shareSlug} />
       {!joined || !learner ? (
         <>

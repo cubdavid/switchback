@@ -54,9 +54,14 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   launcher and the learner page exchange (tested). `src/server/scorm.ts`: score of record.
   `src/server/scorm-export.ts` and `/dashboard/{lessons,trails}/[id]/scorm`: the download.
   `src/app/scorm-actions.ts` and `src/components/player/scorm-bridge.tsx`: the learner side.
+- `src/lib/lti/`: LTI 1.3 claims, Deep Linking and score messages, the Canvas settings file and
+  the plain pages shown inside the LMS frame (tested). `src/server/lti.ts`: tool key, platforms,
+  launch checks, Deep Linking, score sync (AGS). `src/app/api/lti/`: login, launch, deeplink,
+  jwks, config.json. `/dashboard/lti` and `src/components/lti/`: the UI. `LTI-SETUP.md`: guide for
+  the Canvas admin. `e2e/support/fake-lti.mjs`: stand-in LMS for tests.
 - `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
 - `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/dashboard/lessons/[id]`
-  (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/canvas` (Canvas connection), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV
+  (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/canvas` (Canvas connection), `/dashboard/lti` (LTI connection), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV
   export), `/copy/[token]` (colleague copy), `/l/[slug]` (learner lesson), `/t/[slug]` (learner
   Trail).
 - `src/components/ui/`: shadcn/ui components (base-nova style, Base UI primitives).
@@ -82,8 +87,11 @@ Data and safety
 - Never log answers, tokens, magic links (outside local dev) or secrets. Prisma query logging stays off.
 - Encrypt stored secrets with `src/lib/crypto.ts`.
 - The Canvas token goes only to the origin approved by `canvasBaseUrl` and never to the browser.
-- Only `/l/*` and `/t/*` load inside a frame on another site (`next.config.ts`). Keep every
-  instructor page out of that exemption.
+- Only `/l/*`, `/t/*` and `/api/lti/*` load inside a frame on another site (`next.config.ts`).
+  Keep every instructor page out of that exemption.
+- An LTI launch counts only after signature, issuer, audience, one-time state and nonce all pass
+  (`src/server/lti.ts`). Never log ID tokens, access tokens or the tool's private key. Staff
+  launches are previews and never send a score.
 - Every migration that creates a table must also run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`
   on the new table (Supabase exposes the public schema through its Data API).
 - Never send interaction configs (correct answers) to the browser. Grade on the server.

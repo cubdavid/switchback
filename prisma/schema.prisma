@@ -20,6 +20,8 @@ model User {
   email         String    @unique
   emailVerified DateTime?
   image         String?
+  /// The email the LMS sends for this instructor, when it differs from the sign-in email
+  lmsEmail      String?
   createdAt     DateTime  @default(now())
 
   accounts         Account[]
@@ -479,6 +481,17 @@ model LtiResourceLink {
   trailAttempts TrailAttempt[]
 
   @@unique([platformId, resourceLinkId])
+}
+
+/// The tool's own signing key pair. The platform reads the public half at /api/lti/jwks.
+model LtiKey {
+  id                String   @id @default(cuid())
+  kid               String   @unique
+  /// Public JWK, validated on read
+  publicJwk         Json
+  /// AES-256-GCM ciphertext of the private JWK, from src/lib/crypto.ts. Never log.
+  privateCiphertext String
+  createdAt         DateTime @default(now())
 }
 
 /// One-time OIDC state and nonce pairs. Rows expire after a few minutes.

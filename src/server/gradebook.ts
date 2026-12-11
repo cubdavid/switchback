@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { SCORED } from "@/lib/editor/defaults";
 import {
@@ -14,6 +15,7 @@ import { htmlToText } from "@/lib/html-text";
 import { roundScore } from "@/lib/player/grading";
 import { renderRichText } from "@/lib/richtext";
 import type { Instructor } from "./editor";
+import { syncLessonWork } from "./lti";
 
 // Server side of the gradebook. Every function checks that the instructor owns the lesson.
 // Preview learners (an instructor trying their own lesson) never appear here.
@@ -166,6 +168,11 @@ async function recompute(lessonId: string, attemptIds: string[]) {
   }
 }
 
+/** A new grade goes to the LMS gradebook of learners who came from the LMS. The page does not wait. */
+function resync(lessonId: string, learnerIds: string[]) {
+  after(() => syncLessonWork(lessonId, learnerIds).catch(() => undefined));
+}
+
 function cleanComment(value: unknown): string | null {
   const text = String(value ?? "")
     .replace(/\u0000/g, "")
@@ -196,6 +203,7 @@ export async function gradeResponse(
     select: {
       id: true,
       attemptId: true,
+      attempt: { select: { learnerId: true } },
       autoScore: true,
       manualScore: true,
       interaction: { select: { type: true, points: true, archivedAt: true } },
@@ -223,6 +231,7 @@ export async function gradeResponse(
     },
   });
   await recompute(lessonId, [response.attemptId]);
+  resync(lessonId, [response.attempt.learnerId]);
   return fresh(instructor, lessonId);
 }
 
@@ -252,8 +261,12 @@ export async function gradeAllUngraded(
     manualScore: null,
     attempt: { lessonId, learner: { isPreview: false } },
   };
-  const targets = await db.response.findMany({ where, select: { attemptId: true } });
+  const targets = await db.response.findMany({
+    where,
+    select: { attemptId: true, attempt: { select: { learnerId: true } } },
+  });
   await db.response.updateMany({ where, data: { manualScore: roundScore(score), gradedAt: new Date() } });
   await recompute(lessonId, [...new Set(targets.map((t) => t.attemptId))]);
+  resync(lessonId, [...new Set(targets.map((t) => t.attempt.learnerId))]);
   return fresh(instructor, lessonId);
 }

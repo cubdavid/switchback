@@ -1,7 +1,9 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
 import type { DiscussionView, PollResults, SessionState, SubmitResult } from "@/lib/player/types";
+import { syncLessonWork } from "@/server/lti";
 import * as play from "@/server/play";
 import { questionsOpenFor } from "@/server/trail-play";
 
@@ -82,7 +84,12 @@ export async function saveProgress(
 
 export async function completeLesson(slug: string, token?: string | null): Promise<SessionState | null> {
   const ctx = await context(slug, token);
-  return ctx ? play.complete(ctx.lesson, ctx.learner) : null;
+  if (!ctx) return null;
+  const session = await play.complete(ctx.lesson, ctx.learner);
+  // A learner who came from the LMS gets the score in its gradebook. The page does not wait.
+  const { lesson, learner } = ctx;
+  if (!learner.isPreview) after(() => syncLessonWork(lesson.id, [learner.id]).catch(() => undefined));
+  return session;
 }
 
 export async function retakeLesson(slug: string, token?: string | null): Promise<SessionState | null> {

@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
 export const FAKE_CANVAS_PORT = 4010;
+export const FAKE_LTI_PORT = 4020;
 export const FAKE_CANVAS_TOKEN = "e2e-canvas-token-0001";
 export const MAGIC_LINK_FILE = ".tmp/e2e-magic-link.txt";
 export const E2E_INSTRUCTOR = "instructor@example.com";
@@ -36,6 +37,13 @@ export default defineConfig({
       url: `http://localhost:${FAKE_CANVAS_PORT}/_health`,
       reuseExistingServer: false,
       env: { FAKE_CANVAS_PORT: String(FAKE_CANVAS_PORT) },
+    },
+    {
+      // A stand-in LMS for the LTI 1.3 tests.
+      command: `node e2e/support/fake-lti.mjs`,
+      url: `http://localhost:${FAKE_LTI_PORT}/_health`,
+      reuseExistingServer: false,
+      env: { FAKE_LTI_PORT: String(FAKE_LTI_PORT), FAKE_LTI_TOOL: `http://localhost:${PORT}` },
     },
     {
       // Applies migrations to the test database, reseeds the demo lesson, then serves the production build.

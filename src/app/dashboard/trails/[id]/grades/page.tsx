@@ -7,7 +7,9 @@ import { SiteHeader } from "@/components/site-header";
 import { percentText } from "@/lib/gradebook/summary";
 import { LEG_LABELS } from "@/lib/trail/schema";
 import { CanvasSends } from "@/components/canvas/send-to-canvas";
+import { LtiSync } from "@/components/lti/lti-sync";
 import { getCanvasStatus, listSends } from "@/server/canvas";
+import { ltiGrades } from "@/server/lti";
 import { getTrailGrades } from "@/server/trails";
 
 export const metadata: Metadata = { title: "Trail grades" };
@@ -22,9 +24,10 @@ async function Grades({ params }: { params: Promise<{ id: string }> }) {
   if (!instructor) redirect("/signin");
   const grades = await getTrailGrades(instructor, id);
   if (!grades) notFound();
-  const [status, sends] = await Promise.all([
+  const [status, sends, lti] = await Promise.all([
     getCanvasStatus(instructor),
     listSends(instructor, "trail", id),
+    ltiGrades(instructor, { kind: "trail", id }),
   ]);
   const legs = grades.legs.filter((leg) => leg.available);
   const exportBase = `/dashboard/trails/${grades.trailId}/grades/export`;
@@ -151,6 +154,7 @@ async function Grades({ params }: { params: Promise<{ id: string }> }) {
           </table>
         </div>
       )}
+      {lti && <LtiSync target={`trail:${id}`} info={lti} />}
       <CanvasSends sends={sends} connected={status !== null} gradedOnly level="h2" />
     </main>
   );
