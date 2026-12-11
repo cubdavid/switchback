@@ -23,6 +23,8 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The message shows beside the form that was used, so nobody has to scroll to find it.
+  const [where, setWhere] = useState<"lms" | "email">("lms");
   const [kind, setKind] = useState<"canvas" | "other">("canvas");
 
   const addresses = [
@@ -33,10 +35,12 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
   ] as const;
 
   const run = (
+    section: "lms" | "email",
     work: () => Promise<{ ok: boolean; error?: string } | null>,
     done: string,
     after?: () => void,
   ) => {
+    setWhere(section);
     setError(null);
     setNotice(null);
     startTransition(async () => {
@@ -49,17 +53,20 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
     });
   };
 
-  return (
-    <div className="flex max-w-3xl flex-col gap-8">
+  const feedback = (section: "lms" | "email") => (
+    <>
       <p
         role="status"
-        aria-live="polite"
-        data-testid="lti-notice"
-        className={notice ? "rounded-md border bg-card px-3 py-2 text-sm" : "sr-only"}
+        data-testid={`lti-notice-${section}`}
+        className={
+          notice && where === section
+            ? "rounded-md border border-primary bg-card px-3 py-2 text-sm font-medium"
+            : "sr-only"
+        }
       >
-        {notice}
+        {where === section ? notice : null}
       </p>
-      {error && (
+      {error && where === section && (
         <p
           role="alert"
           className="rounded-md border border-destructive bg-card px-3 py-2 text-sm font-medium"
@@ -67,7 +74,11 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
           {error}
         </p>
       )}
+    </>
+  );
 
+  return (
+    <div className="flex max-w-3xl flex-col gap-8">
       <section aria-labelledby="lti-admin" className="flex flex-col gap-3">
         <h2 id="lti-admin" className="text-lg font-semibold">
           Step 1. Your Canvas admin installs Switchback
@@ -128,7 +139,7 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
                   onClick={() => {
                     if (!window.confirm(`Remove ${platform.name}? Launches from this LMS stop working.`))
                       return;
-                    run(() => removeLtiPlatform(platform.id), `${platform.name} is removed.`);
+                    run("lms", () => removeLtiPlatform(platform.id), `${platform.name} is removed.`);
                   }}
                 >
                   Remove
@@ -146,6 +157,7 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
             const input: Record<string, string> = { kind };
             for (const [key, value] of data) if (typeof value === "string") input[key] = value;
             run(
+              "lms",
               () => addLtiPlatform(input),
               "The LMS is registered. Add a lesson from the assignment screen in your course.",
               () => form.reset(),
@@ -209,6 +221,7 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
             Register LMS
           </Button>
         </form>
+        {feedback("lms")}
       </section>
 
       <section aria-labelledby="lti-email" className="flex flex-col gap-3">
@@ -226,6 +239,7 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
             event.preventDefault();
             const email = String(new FormData(event.currentTarget).get("lmsEmail") ?? "");
             run(
+              "email",
               () => saveLmsEmail(email),
               email.trim() ? "Your LMS email is saved." : "Your LMS email is cleared.",
             );
@@ -247,6 +261,7 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
             Save email
           </Button>
         </form>
+        {feedback("email")}
       </section>
 
       <section aria-labelledby="lti-use" className="flex flex-col gap-3">
