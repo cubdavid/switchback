@@ -55,7 +55,7 @@ test.describe.serial("LTI 1.3", () => {
     await page.getByLabel("LMS name").fill("Demo Canvas");
     await page.getByLabel("Client ID", { exact: true }).fill("e2e-ui-10000000000001");
     await page.getByRole("button", { name: "Register LMS" }).click();
-    await expect(page.getByTestId("lti-notice")).toContainText("The LMS is registered.");
+    await expect(page.getByTestId("lti-notice-lms")).toContainText("The LMS is registered.");
     const row = page.getByTestId("lti-platform").filter({ hasText: "Demo Canvas" });
     await expect(row).toContainText("canvas.instructure.com, client ID e2e-ui-10000000000001");
 
@@ -78,12 +78,12 @@ test.describe.serial("LTI 1.3", () => {
 
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Remove Demo Canvas" }).click();
-    await expect(page.getByTestId("lti-notice")).toContainText("Demo Canvas is removed.");
+    await expect(page.getByTestId("lti-notice-lms")).toContainText("Demo Canvas is removed.");
     await expect(page.getByTestId("lti-platform")).toHaveCount(1);
 
     await page.getByLabel("Your email in the LMS (optional)").fill("Prof@LMS.test");
     await page.getByRole("button", { name: "Save email" }).click();
-    await expect(page.getByTestId("lti-notice")).toContainText("Your LMS email is saved.");
+    await expect(page.getByTestId("lti-notice-email")).toContainText("Your LMS email is saved.");
   });
 
   test("an instructor picks a lesson from the LMS (Deep Linking)", async ({ page }) => {
