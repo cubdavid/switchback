@@ -372,9 +372,49 @@ Open items from Stage 7:
 Not tested against a real Canvas yet. A Canvas admin must create the developer key and install
 the tool first (see `LTI-SETUP.md`).
 
+### Stage 8: AI question drafts
+
+The lesson editor has an "AI drafts" section (video lessons only).
+
+- Source: the captions of each video part, inside its trim, as timestamped lines of about 15
+  seconds. A lesson with no captions gets a plain note. A transcript over 120,000 characters is
+  refused, never cut short.
+- Options: number of questions (1 to 12), question types (Multiple Choice, Check All That Apply,
+  Fill in the Blank, Free Response) and an optional focus note. The prompt lists the questions
+  already on the timeline so new ones land elsewhere.
+- Free path: "Copy the prompt", paste it into a Claude chat, paste the answer back, "Import
+  drafts". Works with no key and costs nothing.
+- One-click path: shown only when `ANTHROPIC_API_KEY` is set. Calls `claude-opus-5-5` through the
+  official SDK (`effort` medium, server-side fallbacks on). Limit per instructor:
+  `AI_DRAFTS_DAILY_LIMIT` runs in 24 hours (default 20), counted in `AiDraftRun` with token use.
+- Both paths share one prompt and one parser (`src/lib/ai/drafts.ts`). The parser reads JSON
+  inside a code fence or prose, escapes all text, checks each item with the editor's own
+  validation and reports each dropped item with a reason.
+- Review list: drafts are stored in `Lesson.aiDrafts` (Zod on read and write, up to 40). Each
+  draft shows the question, choices, answers, grading guide and the text shown after answering.
+  "Add to lesson", "Add and edit" (opens it in Build) or "Discard". Learner pages never read
+  drafts.
+- Privacy: only the lesson title and captions go to Claude. No learner data.
+- Tests: 17 unit tests, 3 e2e tests against `e2e/support/fake-anthropic.mjs`.
+
+Fresh-eyes review: no High findings. Fixed: the review list went stale after a visit to another
+section (the panel now stays mounted), SDK timeout plus retry ran past the page limit (one try,
+240 seconds), the daily limit check was open to parallel requests (now under a per-instructor
+database lock), question times landed up to 30 seconds early (15 second lines and clearer
+placement wording), failed calls counted toward the limit, loose handling of a cut-off answer,
+one bad stored draft hid the whole list, stored configs re-checked on read, SDK debug logging
+blocked, test URL limited to localhost, button names and a spoken "Claude is drafting" notice.
+
+Open items from the review (Stage 11): two browser tabs editing the same review list lose an
+update (last write wins); if removing a draft fails right after "Add to lesson", a second click
+adds the question twice; no site-wide spend cap (set a spend limit on the Anthropic key).
+
+Not proven: a call to the real Anthropic API (no key in this environment), and how long a real
+run takes against the 300 second page limit on Vercel.
+
 ## Next
 
-Stage 8, AI question drafts from transcripts with the Claude API.
+Stage 9, searchable transcript panel, caption display and a full accessibility audit.
 
 ## How to run
 

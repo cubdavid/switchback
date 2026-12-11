@@ -59,6 +59,11 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   launch checks, Deep Linking, score sync (AGS). `src/app/api/lti/`: login, launch, deeplink,
   jwks, config.json. `/dashboard/lti` and `src/components/lti/`: the UI. `LTI-SETUP.md`: guide for
   the Canvas admin. `e2e/support/fake-lti.mjs`: stand-in LMS for tests.
+- `src/lib/ai/drafts.ts`: AI question drafts: transcript, prompt, answer parser, stored drafts
+  (tested). `src/server/ai-drafts.ts`: prompt, paste import, the Claude API call, review.
+  `src/app/dashboard/ai-actions.ts`: its server actions.
+  `src/components/editor/ai-drafts-panel.tsx`: the UI. `e2e/support/fake-anthropic.mjs`: stand-in
+  Anthropic API for tests.
 - `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
 - `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/dashboard/lessons/[id]`
   (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/canvas` (Canvas connection), `/dashboard/lti` (LTI connection), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV
@@ -95,6 +100,9 @@ Data and safety
 - Every migration that creates a table must also run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`
   on the new table (Supabase exposes the public schema through its Data API).
 - Never send interaction configs (correct answers) to the browser. Grade on the server.
+- AI drafts: send only the lesson title and captions to Claude, never learner data. A draft
+  reaches the timeline only when the instructor adds it. The API key goes only to
+  `api.anthropic.com` and never to the browser.
 - Never run destructive commands (`migrate reset`, `db push --force-reset`, `DROP`, `TRUNCATE`)
   against anything other than a local or test database. Prisma also blocks these for AI agents
   without the owner's explicit consent. Respect the block.
