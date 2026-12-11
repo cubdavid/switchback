@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { leaveLesson } from "@/app/l/[slug]/actions";
 import { joinTrail, markPageRead, startTrail } from "@/app/t/[slug]/actions";
+import { announceProgress } from "@/components/player/scorm-bridge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -192,6 +193,7 @@ export function MarkRead({ slug, legId, nextHref }: { slug: string; legId: strin
             setError(null);
             const result = await markPageRead(slug, legId).catch(() => null);
             if (!result?.ok) return setError(result?.error ?? "Something went wrong. Try again.");
+            announceProgress();
             router.push(nextHref);
             router.refresh();
           })

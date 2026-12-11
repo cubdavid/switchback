@@ -13,6 +13,7 @@ import {
 } from "@/app/dashboard/trail-actions";
 import { type CanvasInfo, SendToCanvas } from "@/components/canvas/send-to-canvas";
 import { RichTextEditor } from "@/components/editor/rich-text-editor";
+import { ScormExport } from "@/components/scorm/scorm-export";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -443,6 +444,13 @@ export function TrailEditor({
               </Button>
             </div>
           </section>
+
+          <ScormExport
+            href={`/dashboard/trails/${trail.id}/scorm`}
+            published={published}
+            what="Trail"
+            points={canvas.points}
+          />
 
           <SendToCanvas kind="trail" targetId={trail.id} published={published} canvas={canvas} />
         </div>

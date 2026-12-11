@@ -1,5 +1,6 @@
 "use client";
 
+import { announceProgress } from "@/components/player/scorm-bridge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -218,6 +219,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
       setSession(done);
       announce("Lesson complete. Your score is in the panel.");
       outlineRef.current?.focus();
+      announceProgress();
       // Inside a Trail the section list and the combined score come from the server.
       if (inTrail) router.refresh();
     } else {

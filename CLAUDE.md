@@ -50,6 +50,10 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   (tested). `src/server/canvas.ts`: the Canvas connection (encrypted token), Send to Canvas and
   Send grades. `src/app/dashboard/canvas-actions.ts`: its server actions.
   `src/components/canvas/`: the UI. `e2e/support/fake-canvas.mjs`: stand-in Canvas for tests.
+- `src/lib/scorm/`: SCORM 1.2 package (manifest, launcher page, zip writer) and the messages the
+  launcher and the learner page exchange (tested). `src/server/scorm.ts`: score of record.
+  `src/server/scorm-export.ts` and `/dashboard/{lessons,trails}/[id]/scorm`: the download.
+  `src/app/scorm-actions.ts` and `src/components/player/scorm-bridge.tsx`: the learner side.
 - `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
 - `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/dashboard/lessons/[id]`
   (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/canvas` (Canvas connection), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV

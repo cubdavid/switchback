@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { type CanvasInfo, SendToCanvas } from "@/components/canvas/send-to-canvas";
+import { ScormExport } from "@/components/scorm/scorm-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,6 +92,13 @@ export function SharePanel({ lesson, origin, canvas, busy, onStatus, onCopyLink,
           </Button>
         </div>
       </section>
+
+      <ScormExport
+        href={`/dashboard/lessons/${lesson.id}/scorm`}
+        published={published}
+        what="lesson"
+        points={canvas.points}
+      />
 
       <SendToCanvas kind="lesson" targetId={lesson.id} published={published} canvas={canvas} />
 

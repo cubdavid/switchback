@@ -133,7 +133,8 @@ export async function resolveLearner(token?: string | null): Promise<Learner | n
 /** Creates a share-link learner and signs them in. Returns the token for the fallback path. */
 export async function createLearner(
   name: string,
-  email: string,
+  /** null for a learner who arrives through a SCORM package: the LMS gives a name and no email */
+  email: string | null,
 ): Promise<{ learner: Learner; token: string }> {
   const learner = await db.learner.create({
     data: { name, email },
@@ -156,6 +157,15 @@ function cookieOptions() {
       ? ({ sameSite: "none", secure: true, partitioned: true } as const)
       : ({ sameSite: "lax" } as const)),
   };
+}
+
+/** Remembers which LMS student this browser's learner belongs to (a hash, never the raw ID). */
+export const SCORM_WHO_COOKIE = "sb_scorm_who";
+export async function setScormWho(who: string): Promise<void> {
+  (await cookies()).set(SCORM_WHO_COOKIE, who, { ...cookieOptions(), maxAge: LEARNER_COOKIE_MAX_AGE });
+}
+export async function readScormWho(): Promise<string | null> {
+  return (await cookies()).get(SCORM_WHO_COOKIE)?.value ?? null;
 }
 
 /** Signs this browser in as an existing learner (used by the instructor preview). */

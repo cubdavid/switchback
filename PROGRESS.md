@@ -253,6 +253,51 @@ Open items from Stage 5:
 - The grades report is announced when inserted. Several sends to one course share link names.
 - The embed has a fixed height (760 for a lesson, 900 for a Trail). No auto-resize.
 
+### Stage 6: SCORM 1.2 export
+
+- Download SCORM package (.zip) in a lesson's Share tab and in the Trail editor, with
+  click-by-click Canvas steps. Published work only.
+- The package is a thin wrapper: `imsmanifest.xml` plus one launcher page. The launcher finds
+  the LMS, frames the live lesson or Trail and passes the score to the LMS. Answers stay in
+  Switchback, so the Switchback gradebook keeps working. Later edits need no new upload.
+- Students start with the name from the LMS and no form. Their gradebook row has no email.
+- The score reaches the LMS as a percent (0 to 100) once the lesson or the whole Trail is
+  finished, and again each time the student opens the activity. An unfinished activity reports
+  "incomplete" and no score.
+- Opened outside an LMS, the launcher says no gradebook is connected and the usual form shows.
+- Logic in `src/lib/scorm/` (tested, and a standard unzip tool reads the package back).
+- No migration. 174 unit tests and 30 end-to-end tests. The SCORM tests load the real launcher
+  from the downloaded package inside a stand-in LMS page.
+
+- Fresh-eyes review done. No critical findings. The zip, the escaping, the message checks and
+  the server side came back clean. Fixed: a sign-in kept by the browser is used only for the
+  LMS student it was made for (a hash of the LMS ID sits beside the sign-in), so on a shared
+  computer one student's score never reaches another student's record. A new learner is made
+  once per visit at most, so blocked storage cannot loop. Unfinished work never sets a finished
+  LMS record back to incomplete. Polling pauses in a hidden tab and stops after a finished
+  score. The launcher has a main landmark and a heading.
+
+SCORM rules worth knowing:
+
+- SCORM scores are reported by the student's browser. This is how SCORM works everywhere. A
+  determined student might alter a score. LTI (Stage 7) reports server to server.
+- A manual grade given after the student finished reaches Canvas the next time the student
+  opens the assignment. Until then, adjust the grade in Canvas by hand if timing matters.
+- A new device or a private window starts a fresh attempt for a SCORM student. Canvas keeps
+  the earlier score until the new attempt is finished.
+- The package holds the site address from the moment of download. Download from production.
+
+Open items from Stage 6:
+
+- With cookies blocked inside the LMS frame, a Trail in a package falls back to the join form,
+  and the automatic start leaves a name-only row with no work in the Trail grades.
+- `scormEnter`, `joinLesson` and `joinTrail` create learner rows with no rate limit. Review in
+  Stage 11.
+- Learners with no email always show as unmatched in Send grades. Correct, since SCORM carries
+  their score.
+- Untested against real Canvas. The owner uploads a package to a sandbox course and checks the
+  gradebook.
+
 Open items from Stage 4:
 
 - The Trail page reads the learner from the cookie only. A browser that blocks the cookie
@@ -272,8 +317,8 @@ Open items from Stage 4:
 
 ## Next
 
-Stage 6, SCORM 1.2 export of a quiz lesson or Trail (thin online wrapper, click-by-click upload
-steps for Canvas).
+Stage 7, LTI 1.3 (launch, Deep Linking, grade passback with AGS). Needs a Canvas admin to
+install the tool, so the owner's email to USU comes first.
 
 ## How to run
 
@@ -295,6 +340,12 @@ running `npm run dev`. Paste the link into your browser.
 Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm run e2e`
 
 ## Known issues and open items
+
+- Production runs at https://switchback2.vercel.app (Vercel project `switchback2`, branch `main`,
+  merged 2026-12-10). The owner confirmed the embed code loads inside a Canvas page from this
+  address (2026-12-11). Preview addresses sit behind the Vercel login wall and never load in
+  Canvas. Do instructor work and copy embed codes on the production address.
+- Production and preview builds share one Supabase database. Separate them in Stage 11.
 
 - The demo video plays (owner confirmed on the Vercel preview, 2026-12-10).
 - The real YouTube and Vimeo players are unreachable from the cloud session and from CI. Automated

@@ -10,8 +10,8 @@
 | 3   | Gradebook and analytics: grid, grading queue, comments, per-question stats, CSV exports including Canvas-import format                                                                                                                                  | Done   |
 | 4   | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score                                                                                                                          | Done   |
 | 5   | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token                                                                                       | Done   |
-| 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              | Next   |
-| 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    |        |
+| 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              | Done   |
+| 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    | Next   |
 | 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 |        |
 | 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             |        |
 | 10  | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report                                                                                                                |        |
@@ -61,6 +61,9 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-10 | Grades reach Canvas by a Send grades button (owner's token, matched by email). The CSV stays as a backup | Owner choice. No admin help needed |
 | 2026-12-10 | Canvas calls go only to https hosts ending in instructure.com, plus hosts in `CANVAS_EXTRA_HOSTS` | The server holds a token. A strict address check blocks misuse |
 | 2026-12-10 | New Canvas items are unpublished unless the instructor ticks Publish | Safe default. The instructor reviews in Canvas first |
+| 2026-12-11 | SCORM learners start with the name from the LMS and no email. A new browser makes a new learner record | Owner choice. No form. The name is never used to look up an existing learner, so nobody signs in as someone else |
+| 2026-12-11 | SCORM reports a score once the work is finished, and again each time the learner opens the activity | Owner choice. A manual grade given later reaches Canvas on the next visit |
+| 2026-12-11 | The zip is written by a small store-only writer in `src/lib/scorm/package.ts` | Two small text files. No new library |
 
 ## Known platform limits to design around
 

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import "katex/dist/katex.min.css";
 import { LessonPlayer } from "@/components/player/lesson-player";
+import { ScormBridge } from "@/components/player/scorm-bridge";
 import { SiteHeader } from "@/components/site-header";
 import { db } from "@/lib/db";
 import { getPlayableLesson, getVisitor, toLessonView } from "@/server/play";
@@ -32,6 +33,7 @@ async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
         <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
         {lesson.description && <p className="text-muted-foreground">{lesson.description}</p>}
       </div>
+      <ScormBridge kind="lesson" slug={lesson.shareSlug} />
       <LessonPlayer lesson={toLessonView(lesson)} visitor={visitor} fakePlayer={fakePlayer} />
     </main>
   );
