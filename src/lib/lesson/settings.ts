@@ -7,6 +7,13 @@ export const lessonSettingsSchema = z.object({
   allowRetakes: z.boolean().default(false),
   showCaptions: z.boolean().default(true),
   showTranscript: z.boolean().default(true),
+  /** Class notes: learners post timestamped notes and replies on the video. */
+  notesEnabled: z.boolean().default(false),
+  /** Points for taking part. 0 means notes carry no points. */
+  notesPoints: z.number().min(0).max(100).default(0),
+  /** How many notes and replies earn the points */
+  notesTargetNotes: z.number().int().min(0).max(20).default(1),
+  notesTargetReplies: z.number().int().min(0).max(20).default(0),
 });
 
 export type LessonSettings = z.infer<typeof lessonSettingsSchema>;
