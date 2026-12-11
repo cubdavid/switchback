@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import {
   draftOptionsSchema,
   draftPrompt,
+  extractJson,
   MAX_ANSWER_CHARS,
   MAX_STORED_DRAFTS,
   parseDrafts,
@@ -185,12 +186,16 @@ export async function importDrafts(
 
 function client(): Anthropic {
   // The key goes to Anthropic only. A stand-in server is allowed in automated tests alone.
-  const testUrl = testRun() ? process.env.AI_TEST_BASE_URL : undefined;
+  const raw = testRun() ? (process.env.AI_TEST_BASE_URL ?? "") : "";
+  const testUrl = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(raw) ? raw : undefined;
   return new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY,
     baseURL: testUrl || ANTHROPIC_ORIGIN,
+    // One try that fits inside the page's 300 second limit.
     timeout: 240_000,
-    maxRetries: 1,
+    maxRetries: 0,
+    // Never "debug": that level prints request bodies, which hold the transcript.
+    logLevel: "warn",
   });
 }
 
@@ -250,22 +255,32 @@ export async function generateDrafts(
 
   const limit = dailyLimit();
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const used = await db.aiDraftRun.count({ where: { userId: instructor.id, createdAt: { gte: since } } });
-  if (used >= limit) {
+  // Counted before the call and under a per-instructor lock, so parallel requests cannot slip
+  // past the limit.
+  const run = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${instructor.id}))`;
+    const used = await tx.aiDraftRun.count({ where: { userId: instructor.id, createdAt: { gte: since } } });
+    if (used >= limit) return null;
+    return tx.aiDraftRun.create({
+      data: { userId: instructor.id, lessonId: lesson.id },
+      select: { id: true },
+    });
+  });
+  if (!run) {
     return fail(
       `You reached the limit of ${limit} one-click drafts in 24 hours. The copy and paste path still works.`,
     );
   }
-  // Counted before the call, so a burst of clicks cannot slip past the limit.
-  const run = await db.aiDraftRun.create({
-    data: { userId: instructor.id, lessonId: lesson.id },
-    select: { id: true },
-  });
 
   let message: Awaited<ReturnType<typeof askClaude>>;
   try {
     message = await askClaude(prompt.data);
   } catch (error) {
+    // A call that failed outright is not billed, so it does not count toward the limit.
+    // A timeout stays counted: Claude might have done the work.
+    if (!(error instanceof Anthropic.APIConnectionTimeoutError)) {
+      await db.aiDraftRun.delete({ where: { id: run.id } }).catch(() => undefined);
+    }
     return fail(apiError(error));
   }
   await db.aiDraftRun.update({
@@ -280,8 +295,12 @@ export async function generateDrafts(
     .filter((block) => block.type === "text")
     .map((block) => block.text)
     .join("");
-  if (message.stop_reason === "max_tokens" && !answer.trim().endsWith("}")) {
-    return fail("The answer was cut off. Ask for fewer questions and try again.");
+  if (extractJson(answer) === undefined) {
+    return fail(
+      message.stop_reason === "max_tokens"
+        ? "The answer was cut off. Ask for fewer questions and try again."
+        : "Claude's answer was not in the expected format. Try again, or use the copy and paste path.",
+    );
   }
   // Reload: the instructor might have added or discarded drafts while Claude was writing.
   const latest = await loadLesson(instructor, lessonId);

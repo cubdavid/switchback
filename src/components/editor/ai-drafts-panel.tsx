@@ -185,7 +185,7 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
 
   const generate = () =>
     act("api", async () => {
-      setApiNote(null);
+      setApiNote({ kind: "ok", text: "Claude is drafting. This takes up to a minute or two." });
       const result = await aiGenerate(lesson.id, options).catch(() => ({ ok: false as const, error: OOPS }));
       if (!result.ok) return setApiNote({ kind: "error", text: result.error });
       setDrafts(result.drafts);
@@ -372,7 +372,12 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
 
       <section aria-labelledby={`${id}-list`} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id={`${id}-list`} ref={listRef} tabIndex={-1} className="font-semibold outline-none">
+          <h3
+            id={`${id}-list`}
+            ref={listRef}
+            tabIndex={-1}
+            className="rounded-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
             Review list ({drafts.length})
           </h3>
           {drafts.length > 1 && (
@@ -396,20 +401,30 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
           <ul className="flex flex-col gap-4" data-testid="ai-draft-list">
             {drafts.map((draft, index) => {
               const name = `draft ${index + 1}`;
+              const gone = clipNumber(draft.clipId) === 0;
               return (
                 <li key={draft.id} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Draft {index + 1} · {INTERACTION_LABELS[draft.type]} ·{" "}
-                    {lesson.clips.length > 1 ? `Video ${clipNumber(draft.clipId)} at ` : "at "}
+                    {gone
+                      ? "removed video part, "
+                      : lesson.clips.length > 1
+                        ? `Video ${clipNumber(draft.clipId)} at `
+                        : "at "}
                     {clock(draft.timeSec)} · {draft.points} point{draft.points === 1 ? "" : "s"}
                   </p>
                   <DraftBody draft={draft} />
+                  {gone && (
+                    <p className="text-sm font-medium">
+                      The video part for this draft was removed. Discard the draft.
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
                       size="sm"
-                      disabled={pending}
-                      aria-label={`Add ${name} to lesson`}
+                      disabled={pending || gone}
+                      aria-label={`Add to lesson: ${name}`}
                       onClick={() => accept(draft, false)}
                     >
                       Add to lesson
@@ -418,8 +433,8 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={pending}
-                      aria-label={`Add ${name} and edit`}
+                      disabled={pending || gone}
+                      aria-label={`Add and edit: ${name}`}
                       onClick={() => accept(draft, true)}
                     >
                       Add and edit
@@ -429,7 +444,7 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
                       size="sm"
                       variant="outline"
                       disabled={pending}
-                      aria-label={`Discard ${name}`}
+                      aria-label={`Discard: ${name}`}
                       onClick={() => discard(draft.id)}
                     >
                       Discard

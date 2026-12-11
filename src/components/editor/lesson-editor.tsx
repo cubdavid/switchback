@@ -335,7 +335,8 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
         />
       )}
 
-      {section === "ai" && (
+      {/* Kept mounted, so drafts, options and a pasted answer survive a visit to another section. */}
+      <div hidden={section !== "ai"}>
         <AiDraftsPanel
           lesson={lesson}
           ai={ai}
@@ -348,7 +349,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
             open(saved);
           }}
         />
-      )}
+      </div>
 
       {section === "share" && (
         <SharePanel

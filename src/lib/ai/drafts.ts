@@ -4,7 +4,7 @@ import type { InteractionDraft } from "@/lib/editor/defaults";
 import { fillBlankFromBrackets } from "@/lib/editor/fill-blank";
 import { validateInteraction, type ClipBounds } from "@/lib/editor/validate";
 import { plainToHtml } from "@/lib/html-text";
-import { DEFAULT_POINTS, INTERACTION_LABELS } from "@/lib/interactions/schema";
+import { configSchemas, DEFAULT_POINTS, INTERACTION_LABELS } from "@/lib/interactions/schema";
 
 // AI question drafts. Switchback turns a lesson's captions into one prompt. The instructor
 // either pastes that prompt into their own Claude chat and pastes the answer back, or (when the
@@ -51,10 +51,10 @@ function clipEnd(clip: ClipBounds): number {
   return clip.endSec ?? clip.durationSec ?? Number.POSITIVE_INFINITY;
 }
 
-const CHUNK_SEC = 30;
+const CHUNK_SEC = 15;
 
 /**
- * The captions of each video part as timestamped lines, about one line per 30 seconds.
+ * The captions of each video part as timestamped lines, about one line per 15 seconds.
  * Captions outside a part's trim are left out, because learners never hear them.
  */
 export function transcriptLines(clips: DraftClip[]): string {
@@ -134,7 +134,7 @@ export function draftPrompt(input: PromptInput): Result<DraftPrompt> {
     "Rules for good questions:",
     "- Base every question only on what the transcript says. Never use outside facts the video does not cover.",
     "- Test understanding and application over recall of trivia. Skip greetings, housekeeping and sponsor talk.",
-    "- Place each question at the moment the video finishes explaining the idea it tests. Use the timestamp of the transcript line where the explanation ends, never a time before the idea is covered.",
+    "- Place each question right after the video finishes explaining the idea it tests. Each transcript line shows the time that line starts, so use the timestamp of the line that follows the end of the explanation. When the explanation ends in the last line of a video, use that video's end time. Never pick a time before the idea is fully covered.",
     "- Spread the questions across the video. Keep at least 45 seconds between two questions when the video is long enough.",
     '- Write in plain language a first-year college student reads without effort. One idea per question. No trick wording, no "all of the above", no "none of the above".',
     "- Use plain text only. No Markdown and no HTML.",
@@ -179,7 +179,7 @@ export function draftPrompt(input: PromptInput): Result<DraftPrompt> {
     "    }",
     "  ]",
     "}",
-    '"video" is the number in the VIDEO heading. "time" is a timestamp from that video\'s transcript.',
+    '"video" is the number in the VIDEO heading. "time" is a time inside the range that heading shows.',
     "",
     "<transcript>",
     transcript,
@@ -215,8 +215,16 @@ export const storedDraftsSchema = z.array(storedDraftSchema).max(MAX_STORED_DRAF
 
 /** Reads the stored column. Bad or missing data reads as an empty list. */
 export function parseStoredDrafts(value: unknown): StoredDraft[] {
-  const parsed = storedDraftsSchema.safeParse(value ?? []);
-  return parsed.success ? parsed.data : [];
+  if (!Array.isArray(value)) return [];
+  const drafts: StoredDraft[] = [];
+  // One bad entry is skipped. The rest of the list stays.
+  for (const item of value.slice(0, MAX_STORED_DRAFTS)) {
+    const parsed = storedDraftSchema.safeParse(item);
+    if (!parsed.success) continue;
+    const config = configSchemas[parsed.data.type].safeParse(parsed.data.config);
+    if (config.success) drafts.push({ ...parsed.data, config: config.data as Record<string, unknown> });
+  }
+  return drafts;
 }
 
 /** A stored draft as the object the editor saves. */
@@ -350,7 +358,7 @@ export function parseDrafts(
       return void dropped.push(`${label}: ${INTERACTION_LABELS[type]} was not one of the types you chose.`);
     }
 
-    const videoNumber = q.video === undefined ? 1 : Number(String(q.video).replace(/[^\d]/g, ""));
+    const videoNumber = q.video === undefined ? 1 : Number(/\d+/.exec(String(q.video))?.[0] ?? Number.NaN);
     const clip = context.clips[videoNumber - 1];
     if (!clip) return void dropped.push(`${label}: points at a video part this lesson does not have.`);
     const time = parseTime(q.time);

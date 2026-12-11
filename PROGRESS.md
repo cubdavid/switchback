@@ -376,7 +376,7 @@ the tool first (see `LTI-SETUP.md`).
 
 The lesson editor has an "AI drafts" section (video lessons only).
 
-- Source: the captions of each video part, inside its trim, as timestamped lines of about 30
+- Source: the captions of each video part, inside its trim, as timestamped lines of about 15
   seconds. A lesson with no captions gets a plain note. A transcript over 120,000 characters is
   refused, never cut short.
 - Options: number of questions (1 to 12), question types (Multiple Choice, Check All That Apply,
@@ -395,7 +395,19 @@ The lesson editor has an "AI drafts" section (video lessons only).
   "Add to lesson", "Add and edit" (opens it in Build) or "Discard". Learner pages never read
   drafts.
 - Privacy: only the lesson title and captions go to Claude. No learner data.
-- Tests: 15 unit tests, 3 e2e tests against `e2e/support/fake-anthropic.mjs`.
+- Tests: 17 unit tests, 3 e2e tests against `e2e/support/fake-anthropic.mjs`.
+
+Fresh-eyes review: no High findings. Fixed: the review list went stale after a visit to another
+section (the panel now stays mounted), SDK timeout plus retry ran past the page limit (one try,
+240 seconds), the daily limit check was open to parallel requests (now under a per-instructor
+database lock), question times landed up to 30 seconds early (15 second lines and clearer
+placement wording), failed calls counted toward the limit, loose handling of a cut-off answer,
+one bad stored draft hid the whole list, stored configs re-checked on read, SDK debug logging
+blocked, test URL limited to localhost, button names and a spoken "Claude is drafting" notice.
+
+Open items from the review (Stage 11): two browser tabs editing the same review list lose an
+update (last write wins); if removing a draft fails right after "Add to lesson", a second click
+adds the question twice; no site-wide spend cap (set a spend limit on the Anthropic key).
 
 Not proven: a call to the real Anthropic API (no key in this environment), and how long a real
 run takes against the 300 second page limit on Vercel.

@@ -89,12 +89,16 @@ test.describe.serial("AI question drafts", () => {
     expect(await before.text()).not.toContain("What is a watershed");
 
     // Discard one, add the other. Drafts survive a reload until then.
-    await page.getByRole("button", { name: "Discard draft 2" }).click();
+    await page.getByRole("button", { name: "Discard: draft 2" }).click();
     await expect(page.getByTestId("ai-list-note")).toContainText("Draft discarded");
+    // The list is the same after a visit to another section.
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    await page.getByRole("button", { name: "AI drafts", exact: true }).click();
+    await expect(drafts(page)).toHaveCount(1);
     await page.reload();
     await page.getByRole("button", { name: "AI drafts", exact: true }).click();
     await expect(drafts(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "Add draft 1 and edit" }).click();
+    await page.getByRole("button", { name: "Add and edit: draft 1" }).click();
 
     // "Add and edit" lands in Build with the question open.
     await expect(main(page).getByRole("heading", { name: "Edit Multiple Choice" })).toBeVisible();
@@ -120,7 +124,7 @@ test.describe.serial("AI question drafts", () => {
     expect(JSON.stringify(state.last.messages)).toContain("groundwater feeds the stream");
     expect(JSON.stringify(state.last)).not.toContain("@");
 
-    await page.getByRole("button", { name: "Add draft 1 to lesson" }).click();
+    await page.getByRole("button", { name: "Add to lesson: draft 1" }).click();
     await expect(page.getByTestId("ai-list-note")).toContainText("Question added to the lesson at 0:40");
     await expect(drafts(page)).toHaveCount(1);
     await page.getByRole("button", { name: "Build", exact: true }).click();

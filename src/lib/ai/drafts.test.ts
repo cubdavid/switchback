@@ -234,4 +234,17 @@ describe("parseStoredDrafts", () => {
     expect(parseStoredDrafts(null)).toEqual([]);
     expect(parseStoredDrafts([{ id: 1 }])).toEqual([]);
   });
+  it("skips one bad entry and keeps the rest", () => {
+    const result = parseDrafts(JSON.stringify([mc(), mc()]), context);
+    if (!result.ok) throw new Error(result.error);
+    const [good, other] = result.data.drafts;
+    const kept = parseStoredDrafts([good, { ...other, config: { choices: [] } }, { id: 1 }]);
+    expect(kept.map((d) => d.id)).toEqual([good.id]);
+  });
+  it("reads the video number from loose text", () => {
+    const answer = JSON.stringify([mc({ video: "VIDEO 2 (plays from 0:00)", time: "0:05" })]);
+    const result = parseDrafts(answer, context);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.data.drafts[0].clipId).toBe("clip2");
+  });
 });
