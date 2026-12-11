@@ -296,6 +296,12 @@ Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm r
 
 ## Known issues and open items
 
+- Production runs at https://switchback2.vercel.app (Vercel project `switchback2`, branch `main`,
+  merged 2026-12-10). The owner confirmed the embed code loads inside a Canvas page from this
+  address (2026-12-11). Preview addresses sit behind the Vercel login wall and never load in
+  Canvas. Do instructor work and copy embed codes on the production address.
+- Production and preview builds share one Supabase database. Separate them in Stage 11.
+
 - The demo video plays (owner confirmed on the Vercel preview, 2026-12-10).
 - The real YouTube and Vimeo players are unreachable from the cloud session and from CI. Automated
   tests use the stand-in player. Real-player behavior (pause timing, seek-back, speed lock, Vimeo)
