@@ -3,10 +3,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import "katex/dist/katex.min.css";
 import { LessonPlayer } from "@/components/player/lesson-player";
+import { LtiHandoff } from "@/components/player/lti-handoff";
 import { ScormBridge } from "@/components/player/scorm-bridge";
 import { SiteHeader } from "@/components/site-header";
 import { db } from "@/lib/db";
 import { getPlayableLesson, getVisitor, toLessonView } from "@/server/play";
+
+// Sending a score to the LMS after an answer runs past the reply.
+export const maxDuration = 60;
 
 /** Tab title is the lesson title. Drafts and unknown slugs get a generic title, so draft names stay private. */
 export async function generateMetadata({ params }: PageProps<"/l/[slug]">): Promise<Metadata> {
@@ -33,6 +37,7 @@ async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
         <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
         {lesson.description && <p className="text-muted-foreground">{lesson.description}</p>}
       </div>
+      <LtiHandoff />
       <ScormBridge kind="lesson" slug={lesson.shareSlug} />
       <LessonPlayer lesson={toLessonView(lesson)} visitor={visitor} fakePlayer={fakePlayer} />
     </main>

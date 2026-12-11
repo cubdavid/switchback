@@ -6,6 +6,7 @@ import "katex/dist/katex.min.css";
 import { Rich } from "@/components/player/interaction-card";
 import { LessonPlayer } from "@/components/player/lesson-player";
 import { SiteHeader } from "@/components/site-header";
+import { LtiHandoff } from "@/components/player/lti-handoff";
 import { ScormBridge } from "@/components/player/scorm-bridge";
 import { QuizPlayer } from "@/components/trail/quiz-player";
 import { MarkRead, NotYou, SectionHeading, TrailJoin } from "@/components/trail/trail-client";
@@ -16,6 +17,9 @@ import { canOpen, type LegStatus, legStateText } from "@/lib/trail/progress";
 import { LEG_LABELS, parseTextContent } from "@/lib/trail/schema";
 import { getPlayableLessonById, getVisitor, resolveLearner, toLessonView } from "@/server/play";
 import { getPlayableTrail, hasJoined, type PlayableTrail, trailView } from "@/server/trail-play";
+
+// Sending a score to the LMS after an answer runs past the reply.
+export const maxDuration = 60;
 
 /** Tab title is the Trail title. Drafts and unknown slugs get a generic title. */
 export async function generateMetadata({ params }: PageProps<"/t/[slug]">): Promise<Metadata> {
@@ -66,6 +70,7 @@ async function Trail({ params, searchParams }: { params: Promise<{ slug: string 
         )}
       </div>
 
+      <LtiHandoff signedIn={Boolean(joined && learner)} />
       <ScormBridge kind="trail" slug={trail.shareSlug} />
       {!joined || !learner ? (
         <>

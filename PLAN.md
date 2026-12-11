@@ -11,7 +11,7 @@
 | 4   | Trails: text pages, video lessons, quizzes, discussions, reflections, chapter navigation, optional locking, one combined score                                                                                                                          | Done   |
 | 5   | Canvas without admin help: share links, iframe embed code, embed testing in a Canvas page, Canvas CSV grade import, "Send to Canvas" with a personal access token                                                                                       | Done   |
 | 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              | Done   |
-| 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    | Next   |
+| 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    | Done   |
 | 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 |        |
 | 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             |        |
 | 10  | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report                                                                                                                |        |
@@ -85,9 +85,13 @@ See `prisma/schema.prisma`. Summary:
   answer, auto and manual score, comment), `DiscussionPost`.
 - Trails: `Trail`, `TrailLeg` (a "section" in the app), `TrailAttempt`. Quiz, discussion and
   reflection sections point at a `Lesson` of kind `QUESTIONS` that holds their interactions.
-- LTI: `LtiPlatform`, `LtiDeployment`, `LtiResourceLink`, `LtiState`, `GradeSync`.
+- LTI: `LtiPlatform`, `LtiDeployment`, `LtiResourceLink`, `LtiState`, `LtiKey`, `GradeSync`.
 - Stage 10 adds `Annotation`, `AnnotationVote`, `Group`, `GroupMember`.
 
 | 2026-12-10 | Quiz, discussion and reflection sections of a Trail keep their questions in a `Lesson` of kind `QUESTIONS` with no video | One set of tables and one grading path for every answer. The gradebook works unchanged |
 | 2026-12-10 | Trail score is a sum of points across sections that count. One Trail switch opens sections in order. Quiz questions show one at a time. Trail grades ship as a grid plus two CSV files | Owner choices at the start of Stage 4 |
 | 2026-12-10 | Trail scores are computed live from section attempts, not stored | Manual grading and retakes change section scores. A stored copy would go stale |
+| 2026-12-11 | LTI 1.3 is built in-house on `jose`. The tool key is made on first use and stored encrypted | One small, tested module. No extra library to keep patched |
+| 2026-12-11 | LTI students are matched by platform plus LTI user ID. Teachers launch as preview learners | The LMS verifies who the person is. A teacher's own answers never reach a gradebook |
+| 2026-12-11 | The Deep Linking picker finds the instructor by the email the LMS sends (sign-in email or `User.lmsEmail`) | The instructor's session cookie does not travel into the LMS frame |
+| 2026-12-11 | LTI attempts are shared across course links (`Attempt.resourceLinkId` stays null). `GradeSync` rows record which links a student opened | One body of work per student per lesson. Each linked gradebook gets the same score |

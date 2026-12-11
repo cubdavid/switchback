@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10, end of Stage 4.
+Last updated: 2026-12-11, end of Stage 7.
 
 ## Done
 
@@ -315,10 +315,66 @@ Open items from Stage 4:
 - Owner-only server actions for video lessons (`saveLesson`, `addClip`, `moveInteraction`)
   do not refuse a questions lesson. The screens never call them this way.
 
+### Stage 7: Canvas LTI 1.3
+
+Built in-house on `jose`, with no LTI library.
+
+- Tool key: an RSA key pair made on first use. The private half is stored encrypted in `LtiKey`.
+  The public half is served at `/api/lti/jwks`.
+- Routes under `/api/lti/`: `login` (the LMS asks to sign in), `launch` (the LMS posts the signed
+  ID token), `deeplink` (the picker's answer), `jwks`, `config.json` (settings a Canvas admin
+  loads into a developer key). These routes load inside the LMS frame. Every instructor page
+  still refuses a frame.
+- A launch is accepted only when the signature (platform keys), issuer, audience, one-time state
+  (10 minutes, names the platform) and nonce all check out.
+- Students: found or created by platform plus LTI user ID, name and email from the launch, signed
+  in with the learner cookie and a token handed over after `#` in the address for browsers that
+  block the cookie. No join form.
+- Teachers, assistants and admins: a preview learner (`staff:<LTI user ID>`). No score is sent and
+  the work stays out of the gradebook.
+- Deep Linking: the instructor opens the tool from the Canvas assignment screen and picks one
+  published lesson or Trail. Switchback finds the instructor by the email Canvas sends, matched
+  to the sign-in email or the "email in the LMS" saved on `/dashboard/lti` (`User.lmsEmail`).
+- Scores (AGS): sent when a student finishes a lesson or a whole Trail, when an instructor grades,
+  on each launch and from the "Send scores to the LMS now" button on both grades pages. Work that
+  waits on a manual grade goes out as `PendingManual`, then again as `FullyGraded`. Every send is
+  a `GradeSync` row. An unchanged score is never sent twice.
+- `/dashboard/lti`: admin steps and addresses, register an LMS (Canvas needs a name and client ID
+  only), remove an LMS, save the LMS email. `LTI-SETUP.md` is the guide for the Canvas admin.
+- Test platform: `e2e/support/fake-lti.mjs` signs launches, checks the tool's signatures, hands out
+  access tokens and records scores and Deep Linking answers.
+
+Stage 7 fresh-eyes review. Fixed: a student with a school-wide teaching role was treated as a
+preview (the course role decides now), a Trail launch in a browser that blocks the cookie fell
+back to the join form (the token signs the learner in again, or a new-tab link shows), two syncs
+at once left a stale score (the score is re-read after a send), the sign-in step wrote a row per
+request (the state is a signed token and a row is written only after a verified launch), ID
+token checks tightened (`exp`, `iat`, several audiences), a faint focus ring on the picker, field
+names in form errors, repeated failure rows.
+
+Open items from Stage 7:
+
+- The access-token request sends `aud` as the registered token address
+  (`https://sso.canvaslms.com/login/oauth2/token`). Confirm against a real Canvas key. When Canvas
+  refuses, scores fail with "refused to give access" on the grades page.
+- The sign-in state is not tied to the browser by a cookie (the LMS frame often blocks cookies).
+  A student who tricks a classmate into posting the student's own unused launch gets the
+  classmate's work under the student's name. Consider the LTI platform-storage flow in Stage 11.
+- The learner token travels after `#` in the address for one page load and lasts 180 days.
+  Consider a short one-time code in Stage 11.
+- "Not you?" on a lesson opened from the LMS leads to the share-link form. Work done after that
+  is not tied to the LMS student. Hide the link for LMS learners.
+- An LMS with learners is never removable and has no off switch. `lmsEmail` is not verified.
+- Any https host is accepted for platform addresses and line items (no private-range block).
+- No rate limit on `/api/lti/login`.
+- `TrailAttempt.score` stays unwritten. LTI scores are computed live.
+
+Not tested against a real Canvas yet. A Canvas admin must create the developer key and install
+the tool first (see `LTI-SETUP.md`).
+
 ## Next
 
-Stage 7, LTI 1.3 (launch, Deep Linking, grade passback with AGS). Needs a Canvas admin to
-install the tool, so the owner's email to USU comes first.
+Stage 8, AI question drafts from transcripts with the Claude API.
 
 ## How to run
 
