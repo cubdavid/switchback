@@ -130,6 +130,21 @@ test.describe.serial("LTI 1.3", () => {
     });
     expect(replay.status()).toBe(400);
     expect(await replay.text()).toContain("expired or was already used");
+    // A real launch works once. The same signed token and state are refused the second time.
+    const auth = await page.request.get(
+      `${LMS}/_launch?${new URLSearchParams({ role: "student", sub: "stu-replay", name: "Rae Replay", target })}`,
+    );
+    const html = await auth.text();
+    const form = {
+      id_token: /name="id_token" value="([^"]+)"/.exec(html)![1],
+      state: /name="state" value="([^"]+)"/.exec(html)![1],
+    };
+    const first = await page.request.post("/api/lti/launch", { form, maxRedirects: 0 });
+    expect(first.status()).toBe(303);
+    expect(first.headers().location).toMatch(/\/l\/e2e-lti#lt=/);
+    const second = await page.request.post("/api/lti/launch", { form, maxRedirects: 0 });
+    expect(second.status()).toBe(400);
+    expect(await second.text()).toContain("expired or was already used");
     const unknown = await page.request.get("/api/lti/login?iss=https://evil.example&login_hint=x");
     expect(unknown.status()).toBe(400);
     expect((await lmsState(page)).scores).toHaveLength(0);
@@ -212,6 +227,12 @@ test.describe.serial("LTI 1.3", () => {
     await expect(page.getByRole("heading", { level: 1, name: "E2E Trail" })).toBeVisible();
     await expect(page.getByLabel("Email")).toHaveCount(0);
     await expect(main(page).getByText("Tess Trail").first()).toBeVisible();
+    // The Trail page reads the cookie. When the cookie is gone, the token kept by the tab signs
+    // the student in again with no form.
+    await page.context().clearCookies();
+    await page.reload();
+    await expect(main(page).getByText("Tess Trail").first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByLabel("Email")).toHaveCount(0);
     // A later launch with no custom field still opens the Trail the link was set up with.
     await launch(page, { role: "student", sub: "stu-2", name: "Tess Trail", link: "link-trail" });
     await expect(page.getByRole("heading", { level: 1, name: "E2E Trail" })).toBeVisible();

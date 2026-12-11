@@ -99,13 +99,19 @@ export const launchSchema = z.object({
 });
 export type Launch = z.infer<typeof launchSchema>;
 
-/** Teachers, assistants and admins preview. Their work never counts and no grade is sent. */
+/**
+ * Teachers, assistants and admins preview. Their work never counts and no grade is sent.
+ * The role in this course decides. A school-wide role (a student who teaches another course)
+ * counts only when the launch names no course role at all.
+ */
 export function isStaff(roles: string[]): boolean {
-  return roles.some((role) =>
-    /(membership#(Instructor|ContentDeveloper|Mentor)|membership\/Instructor#|institution\/person#(Administrator|Instructor|Faculty|Staff)|system\/person#(Administrator|SysAdmin))/.test(
-      role,
-    ),
-  );
+  const course = roles.filter((role) => /\/membership[#/]/.test(role));
+  if (course.length > 0) {
+    return course.some((role) =>
+      /membership(#(Instructor|ContentDeveloper|Administrator)|\/Instructor#)/.test(role),
+    );
+  }
+  return roles.some((role) => /(institution|system)\/person#(Administrator|SysAdmin)$/.test(role));
 }
 
 /** The best display name a launch offers. */

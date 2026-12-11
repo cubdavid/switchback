@@ -23,7 +23,7 @@ const STYLE = `
   .points { color: #4a5a68; font-size: 0.9rem; }
   button { font: inherit; font-weight: 600; color: #fff; background: #00578b; border: 0; border-radius: 8px; padding: 10px 18px; cursor: pointer; }
   button:hover { background: #004670; }
-  :focus-visible { outline: 3px solid #fab24d; outline-offset: 2px; }
+  :focus-visible { outline: 3px solid #00578b; outline-offset: 3px; box-shadow: 0 0 0 3px #fff; }
   input[type="radio"] { width: 18px; height: 18px; accent-color: #00578b; }
   .note { color: #4a5a68; }
 `;

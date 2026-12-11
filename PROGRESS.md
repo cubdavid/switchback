@@ -344,6 +344,31 @@ Built in-house on `jose`, with no LTI library.
 - Test platform: `e2e/support/fake-lti.mjs` signs launches, checks the tool's signatures, hands out
   access tokens and records scores and Deep Linking answers.
 
+Stage 7 fresh-eyes review. Fixed: a student with a school-wide teaching role was treated as a
+preview (the course role decides now), a Trail launch in a browser that blocks the cookie fell
+back to the join form (the token signs the learner in again, or a new-tab link shows), two syncs
+at once left a stale score (the score is re-read after a send), the sign-in step wrote a row per
+request (the state is a signed token and a row is written only after a verified launch), ID
+token checks tightened (`exp`, `iat`, several audiences), a faint focus ring on the picker, field
+names in form errors, repeated failure rows.
+
+Open items from Stage 7:
+
+- The access-token request sends `aud` as the registered token address
+  (`https://sso.canvaslms.com/login/oauth2/token`). Confirm against a real Canvas key. When Canvas
+  refuses, scores fail with "refused to give access" on the grades page.
+- The sign-in state is not tied to the browser by a cookie (the LMS frame often blocks cookies).
+  A student who tricks a classmate into posting the student's own unused launch gets the
+  classmate's work under the student's name. Consider the LTI platform-storage flow in Stage 11.
+- The learner token travels after `#` in the address for one page load and lasts 180 days.
+  Consider a short one-time code in Stage 11.
+- "Not you?" on a lesson opened from the LMS leads to the share-link form. Work done after that
+  is not tied to the LMS student. Hide the link for LMS learners.
+- An LMS with learners is never removable and has no off switch. `lmsEmail` is not verified.
+- Any https host is accepted for platform addresses and line items (no private-range block).
+- No rate limit on `/api/lti/login`.
+- `TrailAttempt.score` stays unwritten. LTI scores are computed live.
+
 Not tested against a real Canvas yet. A Canvas admin must create the developer key and install
 the tool first (see `LTI-SETUP.md`).
 

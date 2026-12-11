@@ -9,6 +9,9 @@ import { SiteHeader } from "@/components/site-header";
 import { db } from "@/lib/db";
 import { getPlayableLesson, getVisitor, toLessonView } from "@/server/play";
 
+// Sending a score to the LMS after an answer runs past the reply.
+export const maxDuration = 60;
+
 /** Tab title is the lesson title. Drafts and unknown slugs get a generic title, so draft names stay private. */
 export async function generateMetadata({ params }: PageProps<"/l/[slug]">): Promise<Metadata> {
   const { slug } = await params;

@@ -161,6 +161,15 @@ export async function getLtiStatus(instructor: Instructor): Promise<LtiStatus> {
   };
 }
 
+const FIELD_LABELS: Record<string, string> = {
+  name: "LMS name",
+  clientId: "Client ID",
+  issuer: "Issuer",
+  authEndpoint: "Sign-in address",
+  tokenEndpoint: "Access token address",
+  jwksUri: "Public keys address",
+};
+
 const addSchema = z.object({
   kind: z.enum(["canvas", "other"]),
   name: z.string().optional(),
@@ -178,7 +187,8 @@ export async function addPlatform(_instructor: Instructor, raw: unknown): Promis
   const parsed = platformSchema(allowLocal()).safeParse(filled);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return fail(`${String(issue?.path[0] ?? "Form")}: ${issue?.message ?? "Check this field."}`);
+    const label = FIELD_LABELS[String(issue?.path[0])] ?? "Form";
+    return fail(`${label}: ${issue?.message ?? "Check this field."}`);
   }
   const taken = await db.ltiPlatform.findUnique({
     where: { issuer_clientId: { issuer: parsed.data.issuer, clientId: parsed.data.clientId } },
@@ -225,6 +235,8 @@ export async function setLmsEmail(instructor: Instructor, raw: unknown): Promise
 // ---------- Step 1: the LMS asks to sign in ----------
 
 const STATE_MINUTES = 10;
+const STATE_AUDIENCE = "switchback-lti-state";
+const stateSchema = z.object({ p: z.string(), n: z.string(), jti: z.string(), exp: z.number() });
 const loginSchema = z.object({
   iss: z.string().min(1).max(500),
   login_hint: z.string().min(1).max(4000),
@@ -247,13 +259,15 @@ export async function startLogin(
   const auth = safeUrl(platform.authEndpoint);
   if (!auth) return fail("The registered LMS address is not valid.");
 
-  await db.ltiState.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-  // The state names the platform, so the launch checks the token against the right keys.
-  const state = `${platform.id}.${random()}`;
+  // The state is signed and names the platform, so nothing is stored until a launch succeeds.
   const nonce = random();
-  await db.ltiState.create({
-    data: { state, nonce, expiresAt: new Date(Date.now() + STATE_MINUTES * 60_000) },
-  });
+  const state = await new SignJWT({ p: platform.id, n: nonce })
+    .setProtectedHeader({ alg: "HS256" })
+    .setAudience(STATE_AUDIENCE)
+    .setJti(random(16))
+    .setIssuedAt()
+    .setExpirationTime(`${STATE_MINUTES}m`)
+    .sign(secretKey());
   auth.searchParams.set("scope", "openid");
   auth.searchParams.set("response_type", "id_token");
   auth.searchParams.set("response_mode", "form_post");
@@ -294,11 +308,15 @@ async function readLaunch(
   state: string,
 ): Promise<Result<{ platform: Platform; launch: Launch }>> {
   const expired = fail("This launch expired or was already used. Open the activity from your course again.");
-  if (!idToken || !state || state.length > 200) return expired;
-  // One use only: the row goes away whether or not the rest checks out.
-  const row = await db.ltiState.delete({ where: { state } }).catch(() => null);
-  if (!row || row.expiresAt < new Date()) return expired;
-  const platform = await db.ltiPlatform.findUnique({ where: { id: state.split(".")[0] } });
+  if (!idToken || !state || state.length > 2000) return expired;
+  let ticket: z.infer<typeof stateSchema>;
+  try {
+    const checked = await jwtVerify(state, secretKey(), { audience: STATE_AUDIENCE, algorithms: ["HS256"] });
+    ticket = stateSchema.parse(checked.payload);
+  } catch {
+    return expired;
+  }
+  const platform = await db.ltiPlatform.findUnique({ where: { id: ticket.p } });
   const keys = platform && platformKeys(platform);
   if (!platform || !keys) return fail("This LMS is not registered with Switchback.");
 
@@ -310,18 +328,29 @@ async function readLaunch(
       algorithms: ["RS256"],
       clockTolerance: 60,
       maxTokenAge: "10 minutes",
+      requiredClaims: ["exp", "iat", "nonce"],
     });
     payload = verified.payload;
   } catch {
     return fail("Switchback was not able to verify this launch.");
   }
-  if (payload.azp !== undefined && payload.azp !== platform.clientId) {
+  const manyAudiences = Array.isArray(payload.aud) && payload.aud.length > 1;
+  if (payload.azp === undefined ? manyAudiences : payload.azp !== platform.clientId) {
     return fail("Switchback was not able to verify this launch.");
   }
   const parsed = launchSchema.safeParse(payload);
-  if (!parsed.success || parsed.data.nonce !== row.nonce) {
+  if (!parsed.success || parsed.data.nonce !== ticket.n) {
     return fail("Switchback was not able to verify this launch.");
   }
+  // One use only: a verified launch records its state. A second use of the same state fails here.
+  await db.ltiState.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  const firstUse = await db.ltiState
+    .create({
+      data: { state: ticket.jti, nonce: ticket.n, expiresAt: new Date(ticket.exp * 1000 + 120_000) },
+    })
+    .then(() => true)
+    .catch(() => false);
+  if (!firstUse) return expired;
   await db.ltiDeployment.upsert({
     where: {
       platformId_deploymentId: { platformId: platform.id, deploymentId: parsed.data[CLAIMS.deploymentId] },
@@ -498,11 +527,14 @@ async function openPicker(platform: Platform, launch: Launch): Promise<LaunchRes
   if (!settings || !returnUrl) return error("The LMS did not say where to send your choice.");
   if (!isStaff(launch[CLAIMS.roles])) return error("Only an instructor chooses what to place in a course.");
   const email = launch.email?.trim().toLowerCase();
+  // The sign-in email wins over an LMS email another account entered.
   const user = email
-    ? await db.user.findFirst({
-        where: { OR: [{ email }, { lmsEmail: email }] },
+    ? ((await db.user.findUnique({ where: { email }, select: { id: true, email: true } })) ??
+      (await db.user.findFirst({
+        where: { lmsEmail: email },
+        orderBy: { createdAt: "asc" },
         select: { id: true, email: true },
-      })
+      })))
     : null;
   if (!user || !isAllowedInstructor(user.email)) {
     return error(
@@ -684,6 +716,7 @@ async function syncOne(
   link: SyncLink,
   scorer: Scorer,
   learner: { id: string; ltiUserId: string | null },
+  again = true,
 ): Promise<keyof Omit<SyncCounts, "left">> {
   if (!link.lineItemUrl || !learner.ltiUserId) return "unchanged";
   const record = await scorer(learner.id);
@@ -694,7 +727,7 @@ async function syncOne(
   const last = await db.gradeSync.findFirst({
     where: { resourceLinkId: link.id, learnerId: learner.id, status: { not: "LINKED" } },
     orderBy: { createdAt: "desc" },
-    select: { score: true, maxScore: true, status: true },
+    select: { score: true, maxScore: true, status: true, error: true },
   });
   if (last && last.status === status && last.score === record.score && last.maxScore === record.maxScore) {
     return "unchanged";
@@ -718,13 +751,23 @@ async function syncOne(
       }),
     );
     await db.gradeSync.create({ data: { ...row, status } });
-    return "sent";
   } catch (cause) {
     // The message names a status code at most. It never holds a token or an answer.
     const text = cause instanceof Error ? cause.message.slice(0, 300) : "The score did not reach the LMS.";
-    await db.gradeSync.create({ data: { ...row, status: "FAILED", error: text } });
+    // The same failure for the same score is recorded once.
+    if (!(last?.status === "FAILED" && last.score === record.score && last.error === text)) {
+      await db.gradeSync.create({ data: { ...row, status: "FAILED", error: text } });
+    }
     return "failed";
   }
+  // A grade saved while this score was on its way would leave the LMS behind. Check once more.
+  if (again) {
+    const now = await scorer(learner.id);
+    if (now.complete && (now.score !== record.score || now.pending !== record.pending)) {
+      await syncOne(link, scorer, learner, false);
+    }
+  }
+  return "sent";
 }
 
 const PARALLEL = 4;

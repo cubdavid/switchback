@@ -18,6 +18,9 @@ import { LEG_LABELS, parseTextContent } from "@/lib/trail/schema";
 import { getPlayableLessonById, getVisitor, resolveLearner, toLessonView } from "@/server/play";
 import { getPlayableTrail, hasJoined, type PlayableTrail, trailView } from "@/server/trail-play";
 
+// Sending a score to the LMS after an answer runs past the reply.
+export const maxDuration = 60;
+
 /** Tab title is the Trail title. Drafts and unknown slugs get a generic title. */
 export async function generateMetadata({ params }: PageProps<"/t/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -67,7 +70,7 @@ async function Trail({ params, searchParams }: { params: Promise<{ slug: string 
         )}
       </div>
 
-      <LtiHandoff />
+      <LtiHandoff signedIn={Boolean(joined && learner)} />
       <ScormBridge kind="trail" slug={trail.shareSlug} />
       {!joined || !learner ? (
         <>

@@ -57,6 +57,11 @@ describe("isStaff", () => {
   it("treats students and unknown roles as learners", () => {
     expect(isStaff([role("membership#Learner")])).toBe(false);
     expect(isStaff([role("institution/person#Student")])).toBe(false);
+    // A student here who teaches or assists in another course is still a student here.
+    expect(isStaff([role("membership#Learner"), role("institution/person#Instructor")])).toBe(false);
+    expect(isStaff([role("membership#Learner"), role("institution/person#Administrator")])).toBe(false);
+    expect(isStaff([role("institution/person#Instructor")])).toBe(false);
+    expect(isStaff([role("membership#Mentor")])).toBe(false);
     expect(isStaff([])).toBe(false);
   });
 });
