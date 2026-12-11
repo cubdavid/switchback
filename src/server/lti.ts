@@ -13,6 +13,7 @@ import { z } from "zod";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { attemptTotals } from "@/lib/gradebook/summary";
+import { participationScorer } from "@/server/notes-score";
 import { isAllowedInstructor } from "@/lib/instructors";
 import { signLearnerToken } from "@/lib/learner-session";
 import {
@@ -673,6 +674,8 @@ async function scorerFor(link: { lessonId: string | null; trailId: string | null
     const lesson = await db.lesson.findFirst({
       where: { id: lessonId, archivedAt: null },
       select: {
+        id: true,
+        settings: true,
         interactions: { where: { archivedAt: null }, select: { id: true, type: true, points: true } },
       },
     });
@@ -684,7 +687,8 @@ async function scorerFor(link: { lessonId: string | null; trailId: string | null
         select: { responses: { select: { interactionId: true, autoScore: true, manualScore: true } } },
       });
       if (!attempt) return NOTHING;
-      const totals = attemptTotals(lesson.interactions, attempt.responses);
+      const notes = (await participationScorer(lesson, [learnerId]))(learnerId);
+      const totals = attemptTotals(lesson.interactions, attempt.responses, notes);
       return { complete: true, score: totals.score, maxScore: totals.maxScore, pending: totals.ungraded > 0 };
     };
   }

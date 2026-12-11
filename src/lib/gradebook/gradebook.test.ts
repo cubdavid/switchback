@@ -81,6 +81,25 @@ describe("describeAnswer", () => {
   });
 });
 
+describe("class notes points in the total", () => {
+  const interactions = [{ id: "q1", type: "MULTIPLE_CHOICE" as const, points: 2 }];
+  const responses = [{ interactionId: "q1", autoScore: 2, manualScore: null }];
+  it("adds participation points to the score and to the points possible", () => {
+    expect(attemptTotals(interactions, responses, { score: 5, maxScore: 5 })).toEqual({
+      score: 7,
+      maxScore: 7,
+      ungraded: 0,
+    });
+    expect(attemptTotals(interactions, responses, { score: 0, maxScore: 5 })).toMatchObject({
+      score: 2,
+      maxScore: 7,
+    });
+  });
+  it("leaves the total alone when notes carry no points", () => {
+    expect(attemptTotals(interactions, responses)).toMatchObject({ score: 2, maxScore: 2 });
+  });
+});
+
 const raw = (over: Partial<RawAttempt>): RawAttempt => ({
   id: "a1",
   learnerId: "l1",
@@ -92,6 +111,7 @@ const raw = (over: Partial<RawAttempt>): RawAttempt => ({
   timeSpentSec: 600,
   score: 3,
   maxScore: 4,
+  notesScore: 0,
   ungraded: 0,
   responses: [],
   ...over,
@@ -187,6 +207,7 @@ describe("csv", () => {
     title: "Carbon cycle",
     shareSlug: "s",
     maxScore: 4,
+    notesMaxScore: 0,
     interactions: [
       {
         id: "q1",

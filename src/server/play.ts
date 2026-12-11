@@ -27,6 +27,7 @@ import {
 import type { SkipSegment } from "@/lib/player/engine";
 import { answerSchemas, AUTO_GRADED, gradeAnswer, pointsEarned, roundScore } from "@/lib/player/grading";
 import { resolveJump, validJump } from "@/lib/player/jumps";
+import { participationScorer } from "@/server/notes-score";
 import { toPublicBody } from "@/lib/player/public";
 import type {
   AttemptView,
@@ -227,6 +228,7 @@ async function latestAttempt(lessonId: string, learnerId: string): Promise<Attem
 
 /** Creates the next attempt. An advisory lock keeps attempt numbers unique per learner and lesson. */
 async function createAttempt(lesson: PlayableLesson, learnerId: string): Promise<AttemptRow> {
+  const extra = await notesPoints(lesson, learnerId);
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`attempt:${lesson.id}:${learnerId}`}))`;
     const last = await tx.attempt.findFirst({
@@ -249,21 +251,28 @@ async function createAttempt(lesson: PlayableLesson, learnerId: string): Promise
         clipPosition: first?.position ?? 0,
         positionSec: first?.startSec ?? 0,
         furthestSec: first?.startSec ?? 0,
-        maxScore: maxScoreOf(lesson),
-        score: 0,
+        maxScore: maxScoreOf(lesson, extra),
+        score: extra.score,
       },
       include: attemptInclude,
     });
   });
 }
 
-function maxScoreOf(lesson: PlayableLesson): number {
-  return roundScore(lesson.interactions.reduce((sum, i) => sum + i.points, 0));
+type Extra = { score: number; maxScore: number };
+
+/** Class notes participation points for one learner. Zero when notes carry no points. */
+async function notesPoints(lesson: PlayableLesson, learnerId: string): Promise<Extra> {
+  return (await participationScorer(lesson, [learnerId]))(learnerId);
+}
+
+function maxScoreOf(lesson: PlayableLesson, extra: Extra): number {
+  return roundScore(lesson.interactions.reduce((sum, i) => sum + i.points, 0) + extra.maxScore);
 }
 
 type ResponseRow = AttemptRow["responses"][number];
 
-function totals(lesson: PlayableLesson, responses: ResponseRow[]) {
+function totals(lesson: PlayableLesson, responses: ResponseRow[], extra: Extra) {
   const live = new Map(lesson.interactions.map((i) => [i.id, i]));
   let score = 0;
   let pendingPoints = 0;
@@ -273,7 +282,11 @@ function totals(lesson: PlayableLesson, responses: ResponseRow[]) {
     score += r.manualScore ?? r.autoScore ?? 0;
     if (interaction.type === "FREE_RESPONSE" && r.manualScore === null) pendingPoints += interaction.points;
   }
-  return { score: roundScore(score), maxScore: maxScoreOf(lesson), pendingPoints: roundScore(pendingPoints) };
+  return {
+    score: roundScore(score + extra.score),
+    maxScore: maxScoreOf(lesson, extra),
+    pendingPoints: roundScore(pendingPoints),
+  };
 }
 
 function toResponseView(
@@ -300,7 +313,12 @@ function toResponseView(
   };
 }
 
-function toSession(lesson: PlayableLesson, learner: Learner, attempt: AttemptRow): SessionState {
+async function toSession(
+  lesson: PlayableLesson,
+  learner: Learner,
+  attempt: AttemptRow,
+): Promise<SessionState> {
+  const extra = await notesPoints(lesson, learner.id);
   const open = attempt.status === "IN_PROGRESS";
   const byId = new Map(lesson.interactions.map((i) => [i.id, i]));
   const responses: Record<string, ResponseView> = {};
@@ -315,7 +333,7 @@ function toSession(lesson: PlayableLesson, learner: Learner, attempt: AttemptRow
     clipPosition: attempt.clipPosition,
     positionSec: attempt.positionSec,
     furthestSec: attempt.furthestSec,
-    ...totals(lesson, attempt.responses),
+    ...totals(lesson, attempt.responses, extra),
   };
   return {
     learnerName: learner.name,
@@ -342,12 +360,12 @@ export async function getVisitor(lesson: PlayableLesson): Promise<Visitor> {
   if (!learner) return { kind: "new" };
   const attempt = await latestAttempt(lesson.id, learner.id);
   if (!attempt) return { kind: "returning", learnerName: learner.name };
-  return { kind: "active", session: toSession(lesson, learner, attempt) };
+  return { kind: "active", session: await toSession(lesson, learner, attempt) };
 }
 
 export async function startOrResume(lesson: PlayableLesson, learner: Learner): Promise<SessionState> {
   const attempt = (await latestAttempt(lesson.id, learner.id)) ?? (await createAttempt(lesson, learner.id));
-  return toSession(lesson, learner, attempt);
+  return await toSession(lesson, learner, attempt);
 }
 
 async function openAttempt(lesson: PlayableLesson, learner: Learner): Promise<AttemptRow | null> {
@@ -371,6 +389,7 @@ export async function submit(
   if (!parsed.success) return { ok: false, error: "Check your answer and try again." };
   const answer = parsed.data;
   const config = parseInteractionConfig(type, interaction.config);
+  const extra = await notesPoints(lesson, learner.id);
 
   let fraction: number | null;
   try {
@@ -408,7 +427,7 @@ export async function submit(
       update: { tries: { increment: 1 }, answer: answer as Prisma.InputJsonValue, autoScore },
     });
     const all = await tx.response.findMany({ where: { attemptId: attempt.id } });
-    const sums = totals(lesson, all);
+    const sums = totals(lesson, all, extra);
     await tx.attempt.update({
       where: { id: attempt.id },
       data: { score: sums.score, maxScore: sums.maxScore },
@@ -487,14 +506,14 @@ export async function saveProgress(
 export async function complete(lesson: PlayableLesson, learner: Learner): Promise<SessionState | null> {
   const attempt = await openAttempt(lesson, learner);
   if (attempt) {
-    const sums = totals(lesson, attempt.responses);
+    const sums = totals(lesson, attempt.responses, await notesPoints(lesson, learner.id));
     await db.attempt.update({
       where: { id: attempt.id },
       data: { status: "COMPLETED", completedAt: new Date(), score: sums.score, maxScore: sums.maxScore },
     });
   }
   const latest = await latestAttempt(lesson.id, learner.id);
-  return latest ? toSession(lesson, learner, latest) : null;
+  return latest ? await toSession(lesson, learner, latest) : null;
 }
 
 /** A retake starts a fresh attempt with a score of zero. Earlier attempts stay in the gradebook. */
@@ -502,7 +521,7 @@ export async function retake(lesson: PlayableLesson, learner: Learner): Promise<
   if (!parseLessonSettings(lesson.settings).allowRetakes) return null;
   const latest = await latestAttempt(lesson.id, learner.id);
   if (!latest || latest.status !== "COMPLETED") return null;
-  return toSession(lesson, learner, await createAttempt(lesson, learner.id));
+  return await toSession(lesson, learner, await createAttempt(lesson, learner.id));
 }
 
 // ---------- Polls and discussions ----------

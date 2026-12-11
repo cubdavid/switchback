@@ -16,6 +16,9 @@ import { roundScore } from "@/lib/player/grading";
 import { renderRichText } from "@/lib/richtext";
 import type { Instructor } from "./editor";
 import { syncLessonWork } from "./lti";
+import { parseLessonSettings } from "@/lib/lesson/settings";
+import { notesScored, participationScore, type Participation } from "@/lib/notes/notes";
+import { participationCounts, participationScorer } from "./notes-score";
 
 // Server side of the gradebook. Every function checks that the instructor owns the lesson.
 // Preview learners (an instructor trying their own lesson) never appear here.
@@ -32,6 +35,7 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
       title: true,
       shareSlug: true,
       kind: true,
+      settings: true,
       trailLegs: { take: 1, select: { trail: { select: { id: true, title: true } } } },
       clips: { orderBy: { position: "asc" }, select: { id: true } },
       interactions: {
@@ -93,6 +97,27 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
     clipIndex: clipIndex.get(i.clipId ?? "") ?? 0,
   }));
 
+  // One person may hold several sign-ins (same email, another browser). Their posts add up,
+  // the same way groupLearners joins their attempts.
+  const settings = parseLessonSettings(lesson.settings);
+  const personKey = (l: { id: string; email: string | null }) =>
+    l.email?.trim().toLowerCase() || `id:${l.id}`;
+  const perPerson = new Map<string, Participation>();
+  if (notesScored(settings)) {
+    const perLearner = await participationCounts(lesson.id);
+    const posters = await db.learner.findMany({
+      where: { id: { in: [...perLearner.keys()] } },
+      select: { id: true, email: true },
+    });
+    for (const poster of posters) {
+      const add = perLearner.get(poster.id)!;
+      const sum = perPerson.get(personKey(poster)) ?? { notes: 0, replies: 0 };
+      perPerson.set(personKey(poster), { notes: sum.notes + add.notes, replies: sum.replies + add.replies });
+    }
+  }
+  const notes = (l: { id: string; email: string | null }) =>
+    participationScore(settings, perPerson.get(personKey(l)));
+  const notesMax = notesScored(settings) ? settings.notesPoints : 0;
   const raw: RawAttempt[] = lesson.attempts.map((attempt) => {
     // Answers to removed (archived) interactions stay stored and are left out of the gradebook.
     const responses = attempt.responses.filter((r) => byId.has(r.interactionId));
@@ -105,7 +130,8 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
       startedAt: attempt.startedAt.toISOString(),
       completedAt: attempt.completedAt?.toISOString() ?? null,
       timeSpentSec: attempt.timeSpentSec,
-      ...attemptTotals(interactions, responses),
+      ...attemptTotals(interactions, responses, notes(attempt.learner)),
+      notesScore: notes(attempt.learner).score,
       responses: responses.map((r) => {
         const interaction = byId.get(r.interactionId)!;
         return {
@@ -134,7 +160,8 @@ export async function getGradebook(instructor: Instructor, lessonId: string): Pr
     trail: lesson.kind === "QUESTIONS" ? (lesson.trailLegs[0]?.trail ?? null) : null,
     title: lesson.title,
     shareSlug: lesson.shareSlug,
-    maxScore: roundScore(interactions.reduce((sum, i) => sum + i.points, 0)),
+    maxScore: roundScore(interactions.reduce((sum, i) => sum + i.points, 0) + notesMax),
+    notesMaxScore: notesMax,
     interactions,
     learners,
     stats: questionStats(
@@ -150,17 +177,27 @@ async function fresh(instructor: Instructor, lessonId: string): Promise<Gradeboo
 }
 
 /** Rewrites the stored totals of attempts after a grade changes. */
-async function recompute(lessonId: string, attemptIds: string[]) {
+export async function recompute(lessonId: string, attemptIds: string[]) {
+  const lesson = await db.lesson.findUnique({
+    where: { id: lessonId },
+    select: { id: true, settings: true },
+  });
+  if (!lesson) return;
   const interactions = await db.interaction.findMany({
     where: { lessonId, archivedAt: null },
     select: { id: true, type: true, points: true },
   });
   const attempts = await db.attempt.findMany({
     where: { id: { in: attemptIds }, lessonId },
-    select: { id: true, responses: { select: { interactionId: true, autoScore: true, manualScore: true } } },
+    select: {
+      id: true,
+      learnerId: true,
+      responses: { select: { interactionId: true, autoScore: true, manualScore: true } },
+    },
   });
+  const notes = await participationScorer(lesson, [...new Set(attempts.map((a) => a.learnerId))]);
   for (const attempt of attempts) {
-    const totals = attemptTotals(interactions, attempt.responses);
+    const totals = attemptTotals(interactions, attempt.responses, notes(attempt.learnerId));
     await db.attempt.update({
       where: { id: attempt.id },
       data: { score: totals.score, maxScore: totals.maxScore },

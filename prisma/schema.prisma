@@ -32,6 +32,7 @@ model User {
   canvasConnection CanvasConnection?
   canvasPushes     CanvasPush[]
   aiDraftRuns      AiDraftRun[]
+  annotations      Annotation[]
   discussionPosts  DiscussionPost[]
 }
 
@@ -154,6 +155,9 @@ model Lesson {
   attempts      Attempt[]
   trailLegs     TrailLeg[]
   resourceLinks LtiResourceLink[]
+  annotations   Annotation[]
+  groups        Group[]
+  groupMembers  GroupMember[]
 
   @@index([ownerId])
   @@index([folderId])
@@ -183,6 +187,7 @@ model Clip {
   lesson        Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   interactions  Interaction[]
   captionTracks CaptionTrack[]
+  annotations   Annotation[]
 
   // Not unique: reordering swaps positions inside one transaction.
   @@index([lessonId, position])
@@ -262,6 +267,9 @@ model Learner {
   ltiPlatform   LtiPlatform?     @relation(fields: [ltiPlatformId], references: [id], onDelete: Restrict)
   attempts      Attempt[]
   posts         DiscussionPost[]
+  annotations   Annotation[]
+  noteVotes     AnnotationVote[]
+  groupMembers  GroupMember[]
   trailAttempts TrailAttempt[]
   gradeSyncs    GradeSync[]
 
@@ -275,22 +283,22 @@ enum AttemptStatus {
 }
 
 model Attempt {
-  id           String        @id @default(cuid())
-  lessonId     String
-  learnerId    String
+  id             String        @id @default(cuid())
+  lessonId       String
+  learnerId      String
   /// 1 for the first try, 2 for the first retake, and so on
-  number       Int           @default(1)
-  status       AttemptStatus @default(IN_PROGRESS)
-  startedAt    DateTime      @default(now())
-  completedAt  DateTime?
-  timeSpentSec Int           @default(0)
+  number         Int           @default(1)
+  status         AttemptStatus @default(IN_PROGRESS)
+  startedAt      DateTime      @default(now())
+  completedAt    DateTime?
+  timeSpentSec   Int           @default(0)
   /// Resume point: clip index and second
-  clipPosition Int           @default(0)
-  positionSec  Float         @default(0)
+  clipPosition   Int           @default(0)
+  positionSec    Float         @default(0)
   /// Furthest point watched, used by best-effort skip blocking
-  furthestSec  Float         @default(0)
-  score        Float?
-  maxScore     Float?
+  furthestSec    Float         @default(0)
+  score          Float?
+  maxScore       Float?
   /// Set when the attempt started from an LTI launch. Tells grade passback which Canvas
   /// assignment the attempt belongs to. Attempt numbers count per (lesson, learner, link).
   resourceLinkId String?
@@ -349,6 +357,88 @@ model DiscussionPost {
   @@index([interactionId])
 }
 
+// ---------- Class notes (social annotation) ----------
+
+enum AnnotationKind {
+  NOTE
+  QUESTION
+}
+
+/// A timestamped note on a video, or a reply to one. Replies carry the clip and time of their
+/// thread, so they still make sense when the first note is gone.
+model Annotation {
+  id           String         @id @default(cuid())
+  lessonId     String
+  clipId       String
+  timeSec      Float
+  kind         AnnotationKind @default(NOTE)
+  /// Plain text
+  body         String
+  /// Exactly one of learnerId or instructorId is set (enforced in code)
+  learnerId    String?
+  instructorId String?
+  parentId     String?
+  /// True for a reply, also after its first note is gone (parentId is then null)
+  reply        Boolean        @default(false)
+  /// The group that sees this thread. Null means everyone on the lesson.
+  groupId      String?
+  hidden       Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+
+  lesson     Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  clip       Clip             @relation(fields: [clipId], references: [id], onDelete: Cascade)
+  learner    Learner?         @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  instructor User?            @relation(fields: [instructorId], references: [id], onDelete: SetNull)
+  // SetNull: deleting one learner's note must not delete classmates' replies.
+  parent     Annotation?      @relation("NoteThread", fields: [parentId], references: [id], onDelete: SetNull)
+  replies    Annotation[]     @relation("NoteThread")
+  group      Group?           @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  votes      AnnotationVote[]
+
+  @@index([lessonId, createdAt])
+  @@index([learnerId])
+}
+
+model AnnotationVote {
+  annotationId String
+  learnerId    String
+  createdAt    DateTime @default(now())
+
+  annotation Annotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
+  learner    Learner    @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+
+  @@id([annotationId, learnerId])
+  @@index([learnerId])
+}
+
+/// A group of learners on one lesson. Each group sees only its own notes.
+model Group {
+  id       String @id @default(cuid())
+  lessonId String
+  name     String
+  position Int    @default(0)
+
+  lesson      Lesson        @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  members     GroupMember[]
+  annotations Annotation[]
+
+  @@index([lessonId])
+}
+
+/// One group per learner per lesson.
+model GroupMember {
+  lessonId  String
+  learnerId String
+  groupId   String
+
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  learner Learner @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  group   Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([lessonId, learnerId])
+  @@index([groupId])
+}
+
 // ---------- Trails ----------
 
 model Trail {
@@ -403,15 +493,15 @@ model TrailLeg {
 }
 
 model TrailAttempt {
-  id          String    @id @default(cuid())
-  trailId     String
-  learnerId   String
+  id             String    @id @default(cuid())
+  trailId        String
+  learnerId      String
   /// { [legId]: { done, score, maxScore } }
-  progress    Json      @default("{}")
-  score       Float?
-  maxScore    Float?
-  startedAt   DateTime  @default(now())
-  completedAt DateTime?
+  progress       Json      @default("{}")
+  score          Float?
+  maxScore       Float?
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
   /// Set when started from an LTI launch (see Attempt.resourceLinkId)
   resourceLinkId String?
 
@@ -490,8 +580,8 @@ model LtiResourceLink {
   /// AGS line item URL for grade passback
   lineItemUrl    String?
 
-  platform   LtiPlatform @relation(fields: [platformId], references: [id], onDelete: Cascade)
-  lesson     Lesson?     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  platform      LtiPlatform    @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  lesson        Lesson?        @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   trail         Trail?         @relation(fields: [trailId], references: [id], onDelete: Cascade)
   gradeSyncs    GradeSync[]
   attempts      Attempt[]

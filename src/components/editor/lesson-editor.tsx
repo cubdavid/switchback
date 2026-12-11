@@ -31,6 +31,7 @@ import { INTERACTION_LABELS, type InteractionTypeName } from "@/lib/interactions
 import { formatTimestamp } from "@/lib/time";
 import { ClipPanel } from "./clip-panel";
 import { InteractionForm } from "./interaction-form";
+import { NotesAdmin } from "./notes-admin";
 import { SettingsPanel } from "./settings-panel";
 import type { CanvasInfo } from "@/components/canvas/send-to-canvas";
 import { type AiInfo, AiDraftsPanel } from "./ai-drafts-panel";
@@ -41,6 +42,7 @@ const TYPES = Object.keys(INTERACTION_LABELS) as InteractionTypeName[];
 const SECTIONS = [
   { key: "build", label: "Build" },
   { key: "ai", label: "AI drafts" },
+  { key: "notes", label: "Class notes" },
   { key: "settings", label: "Settings" },
   { key: "share", label: "Share" },
 ] as const;
@@ -351,6 +353,15 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
           }}
         />
       </div>
+
+      {section === "notes" && (
+        <NotesAdmin
+          lessonId={lesson.id}
+          aiReady={ai.ready}
+          aiLimit={ai.limit}
+          manyClips={lesson.clips.length > 1}
+        />
+      )}
 
       {section === "share" && (
         <SharePanel

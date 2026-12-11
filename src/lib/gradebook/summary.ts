@@ -20,6 +20,8 @@ export function needsGrading(
 export function attemptTotals(
   interactions: Pick<GbInteraction, "id" | "type" | "points">[],
   responses: Pick<GbResponse, "interactionId" | "autoScore" | "manualScore">[],
+  /** Points from outside the questions: class notes participation */
+  extra: { score: number; maxScore: number } = { score: 0, maxScore: 0 },
 ): { score: number; maxScore: number; ungraded: number } {
   const live = new Map(interactions.map((i) => [i.id, i]));
   let score = 0;
@@ -31,8 +33,8 @@ export function attemptTotals(
     if (needsGrading(interaction, r)) ungraded++;
   }
   return {
-    score: roundScore(score),
-    maxScore: roundScore(interactions.reduce((sum, i) => sum + i.points, 0)),
+    score: roundScore(score + extra.score),
+    maxScore: roundScore(interactions.reduce((sum, i) => sum + i.points, 0) + extra.maxScore),
     ungraded,
   };
 }
@@ -119,6 +121,7 @@ export function groupLearners(attempts: RawAttempt[]): GbLearner[] {
         timeSpentSec: row.timeSpentSec,
         score: row.score,
         maxScore: row.maxScore,
+        notesScore: row.notesScore,
         ungraded: row.ungraded,
         responses: row.responses,
       })),

@@ -149,6 +149,7 @@ const attempt = (over: Partial<GbAttempt>): GbAttempt => ({
   timeSpentSec: 0,
   score: 0,
   maxScore: 5,
+  notesScore: 0,
   ungraded: 0,
   responses: [],
   ...over,
