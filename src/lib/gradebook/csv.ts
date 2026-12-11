@@ -34,6 +34,8 @@ export function attemptsCsv(gradebook: Gradebook): string {
     "Percent",
     "Answers waiting for grading",
   ];
+  const notes = gradebook.notesMaxScore > 0;
+  if (notes) header.push(`Class notes (score of ${gradebook.notesMaxScore})`);
   gradebook.interactions.forEach((interaction, index) => {
     const name = `Q${index + 1} ${interaction.promptText}`.slice(0, 80);
     header.push(`${name} (answer)`, `${name} (score of ${interaction.points})`, `${name} (comment)`);
@@ -56,6 +58,7 @@ export function attemptsCsv(gradebook: Gradebook): string {
         attempt.maxScore > 0 ? Math.round((attempt.score / attempt.maxScore) * 1000) / 10 : null,
         attempt.ungraded,
       ];
+      if (notes) row.push(attempt.notesScore);
       for (const interaction of gradebook.interactions) {
         const response = attempt.responses.find((r) => r.interactionId === interaction.id);
         row.push(

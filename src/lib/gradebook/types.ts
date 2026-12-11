@@ -38,6 +38,8 @@ export type GbAttempt = {
   timeSpentSec: number;
   score: number;
   maxScore: number;
+  /** Class notes participation points inside the score */
+  notesScore: number;
   /** Free responses answered and not yet graded */
   ungraded: number;
   responses: GbResponse[];
@@ -74,6 +76,8 @@ export type Gradebook = {
   title: string;
   shareSlug: string;
   maxScore: number;
+  /** Points class notes add to the total. 0 when notes carry no points. */
+  notesMaxScore: number;
   interactions: GbInteraction[];
   learners: GbLearner[];
   stats: GbStat[];

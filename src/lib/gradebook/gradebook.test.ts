@@ -92,6 +92,7 @@ const raw = (over: Partial<RawAttempt>): RawAttempt => ({
   timeSpentSec: 600,
   score: 3,
   maxScore: 4,
+  notesScore: 0,
   ungraded: 0,
   responses: [],
   ...over,
@@ -187,6 +188,7 @@ describe("csv", () => {
     title: "Carbon cycle",
     shareSlug: "s",
     maxScore: 4,
+    notesMaxScore: 0,
     interactions: [
       {
         id: "q1",

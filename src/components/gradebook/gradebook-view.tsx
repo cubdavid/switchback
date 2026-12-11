@@ -244,6 +244,7 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
               learner={open}
               interactions={book.interactions}
               lessonId={book.lessonId}
+              notesMaxScore={book.notesMaxScore}
               pending={pending}
               grade={grade}
               headingRef={detailRef}
@@ -265,6 +266,7 @@ function LearnerDetail({
   learner,
   interactions,
   lessonId,
+  notesMaxScore,
   pending,
   grade,
   headingRef,
@@ -272,6 +274,7 @@ function LearnerDetail({
   learner: GbLearner;
   interactions: GbInteraction[];
   lessonId: string;
+  notesMaxScore: number;
   pending: boolean;
   grade: Grade;
   headingRef: React.Ref<HTMLHeadingElement>;
@@ -315,6 +318,8 @@ function LearnerDetail({
           "Not completed yet."
         )}{" "}
         {minutes(attempt.timeSpentSec)} in the lesson. Score {attempt.score} / {attempt.maxScore}.
+        {notesMaxScore > 0 &&
+          ` Class notes: ${attempt.notesScore} / ${notesMaxScore} of those points.`}
         {!isCounted && " This attempt does not count. The newest completed attempt sets the grade."}
       </p>
       <ol className="flex flex-col gap-3">

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { transcriptLines, MAX_TRANSCRIPT_CHARS } from "@/lib/ai/drafts";
 import { cuesSchema } from "@/lib/captions";
 import { db } from "@/lib/db";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/notes/notes";
 import { runClaude } from "@/server/ai-drafts";
 import type { Instructor } from "@/server/editor";
+import { recompute } from "@/server/gradebook";
 import { participationCounts } from "@/server/notes-score";
 
 // Server side of class notes. Learner functions take a lesson the visitor may open and the
@@ -106,6 +108,26 @@ async function membership(lessonId: string, learnerId: string) {
   return { groups, myGroupId, needsGroup: groups.length > 0 && !myGroupId };
 }
 
+/**
+ * The notes one learner may see: visible ones, from everyone or from the learner's own group.
+ * Notes from an instructor preview stay out of real learners' view.
+ */
+function visibleWhere(
+  lessonId: string,
+  learner: Learner,
+  groups: { id: string }[],
+  myGroupId: string | null,
+): Prisma.AnnotationWhereInput {
+  return {
+    lessonId,
+    hidden: false,
+    AND: [
+      groups.length > 0 ? { OR: [{ groupId: null }, { groupId: myGroupId }] } : {},
+      learner.isPreview ? {} : { OR: [{ learnerId: null }, { learner: { isPreview: false } }] },
+    ],
+  };
+}
+
 /** Everything the notes panel shows one learner. */
 export async function notesState(lesson: NotesLesson, learner: Learner): Promise<NotesState | null> {
   if (!enabled(lesson)) return null;
@@ -114,11 +136,7 @@ export async function notesState(lesson: NotesLesson, learner: Learner): Promise
   const rows = needsGroup
     ? []
     : await db.annotation.findMany({
-        where: {
-          lessonId: lesson.id,
-          hidden: false,
-          ...(groups.length > 0 ? { OR: [{ groupId: null }, { groupId: myGroupId }] } : {}),
-        },
+        where: visibleWhere(lesson.id, learner, groups, myGroupId),
         orderBy: { createdAt: "asc" },
         take: MAX_NOTES_PER_LESSON,
         select: noteSelect,
@@ -234,13 +252,14 @@ export async function postNote(
 
   if (input.parentId) {
     const parent = await db.annotation.findFirst({
-      where: { id: String(input.parentId), lessonId: lesson.id, hidden: false, parentId: null },
+      where: {
+        ...visibleWhere(lesson.id, learner, groups, myGroupId),
+        id: String(input.parentId),
+        parentId: null,
+      },
       select: { id: true, clipId: true, timeSec: true, groupId: true },
     });
     if (!parent) return fail("That note is no longer here.");
-    if (groups.length > 0 && parent.groupId !== null && parent.groupId !== myGroupId) {
-      return fail("That note is no longer here.");
-    }
     await db.annotation.create({
       data: {
         lessonId: lesson.id,
@@ -277,15 +296,12 @@ export async function postNote(
 
 /** A note the learner is allowed to see. */
 async function visibleNote(lesson: NotesLesson, learner: Learner, noteId: string) {
-  const note = await db.annotation.findFirst({
-    where: { id: noteId, lessonId: lesson.id, hidden: false },
-    select: { id: true, learnerId: true, groupId: true },
-  });
-  if (!note) return null;
   const { groups, myGroupId, needsGroup } = await membership(lesson.id, learner.id);
   if (needsGroup) return null;
-  if (groups.length > 0 && note.groupId !== null && note.groupId !== myGroupId) return null;
-  return note;
+  return db.annotation.findFirst({
+    where: { ...visibleWhere(lesson.id, learner, groups, myGroupId), id: noteId },
+    select: { id: true, learnerId: true, groupId: true },
+  });
 }
 
 export async function voteNote(
@@ -376,7 +392,7 @@ async function ownedLesson(instructor: Instructor, lessonId: string) {
 
 async function reportNotes(lessonId: string, position: Map<string, number>): Promise<ReportNote[]> {
   const rows = await db.annotation.findMany({
-    where: { lessonId, hidden: false },
+    where: { lessonId, hidden: false, OR: [{ learnerId: null }, { learner: { isPreview: false } }] },
     select: {
       id: true,
       clipId: true,
@@ -689,4 +705,24 @@ export async function generateReport(
   const report = asked.text.trim();
   if (!report) return fail("Claude sent back an empty report. Try again, or use the copy and paste path.");
   return { ok: true, report: report.slice(0, 20_000), included, total };
+}
+
+/**
+ * After a learner's notes change: rewrite the stored totals of their attempts. Returns true when
+ * notes carry points, so the caller knows to send the new score to the LMS.
+ */
+export async function refreshScores(
+  lessonId: string,
+  learnerId: string | null | undefined,
+): Promise<boolean> {
+  if (!learnerId) return false;
+  const lesson = await db.lesson.findUnique({ where: { id: lessonId }, select: { settings: true } });
+  if (!lesson || !notesScored(parseLessonSettings(lesson.settings))) return false;
+  const attempts = await db.attempt.findMany({ where: { lessonId, learnerId }, select: { id: true } });
+  if (attempts.length === 0) return false;
+  await recompute(
+    lessonId,
+    attempts.map((a) => a.id),
+  );
+  return true;
 }

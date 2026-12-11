@@ -3,6 +3,9 @@ import type { Prisma } from "@prisma/client";
 import { currentInstructor } from "@/auth";
 import { db } from "@/lib/db";
 import { attemptTotals } from "@/lib/gradebook/summary";
+import { parseLessonSettings } from "@/lib/lesson/settings";
+import { notesScored } from "@/lib/notes/notes";
+import { participationScorer } from "@/server/notes-score";
 import { roundScore } from "@/lib/player/grading";
 import { canOpen, type LegInput, lessonAvailable, type LegWork, trailSummary } from "@/lib/trail/progress";
 import { parseTrailProgress, parseTrailSettings } from "@/lib/trail/schema";
@@ -21,6 +24,7 @@ const trailInclude = {
           kind: true,
           status: true,
           archivedAt: true,
+          settings: true,
           interactions: { where: { archivedAt: null }, select: { id: true, type: true, points: true } },
         },
       },
@@ -50,6 +54,12 @@ export async function getPublishedTrailById(id: string): Promise<PlayableTrail |
   return trail && trail.status === "PUBLISHED" ? { ...trail, viewerIsOwner: false } : null;
 }
 
+/** Points a lesson's class notes add to its total. */
+function notesMax(settings: unknown): number {
+  const parsed = parseLessonSettings(settings);
+  return notesScored(parsed) ? parsed.notesPoints : 0;
+}
+
 function legInputs(trail: PlayableTrail): LegInput[] {
   return trail.legs.map((leg) => {
     const base = { id: leg.id, title: leg.title, type: leg.type, counts: leg.counts };
@@ -63,7 +73,9 @@ function legInputs(trail: PlayableTrail): LegInput[] {
     return {
       ...base,
       available,
-      maxScore: lesson ? roundScore(lesson.interactions.reduce((sum, i) => sum + i.points, 0)) : 0,
+      maxScore: lesson
+        ? roundScore(lesson.interactions.reduce((sum, i) => sum + i.points, 0) + notesMax(lesson.settings))
+        : 0,
     };
   });
 }
@@ -121,7 +133,8 @@ async function learnerWork(trail: PlayableTrail, learner: Learner): Promise<Reco
     // The grade of record: the newest completed attempt, else the one in progress.
     const completed = mine.filter((a) => a.status === "COMPLETED");
     const counted = completed[completed.length - 1] ?? mine[mine.length - 1];
-    const totals = attemptTotals(leg.lesson.interactions, counted.responses);
+    const notes = (await participationScorer(leg.lesson, [learner.id]))(learner.id);
+    const totals = attemptTotals(leg.lesson.interactions, counted.responses, notes);
     work[leg.id] = {
       started: true,
       done: completed.length > 0,

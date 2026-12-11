@@ -4,6 +4,7 @@ import { announceProgress } from "@/components/player/scorm-bridge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NotesPanel } from "./notes-panel";
 import { TranscriptPanel } from "./transcript-panel";
 import {
   completeLesson,
@@ -296,6 +297,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
     }
   }, []);
 
+  const getToken = useCallback(() => tokenRef.current, []);
   const videoTime = useCallback(async () => {
     const controller = controllerRef.current;
     return controller ? controller.getCurrentTime() : null;
@@ -607,6 +609,16 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
               onSeek={seekFromTranscript}
             />
           )}
+        {session && clip && lesson.settings.notesEnabled && (
+          <NotesPanel
+            slug={lesson.slug}
+            clipPosition={clip.position}
+            manyClips={lesson.clips.length > 1}
+            getToken={getToken}
+            getTime={videoTime}
+            onSeek={seekFromTranscript}
+          />
+        )}
       </div>
 
       <aside
