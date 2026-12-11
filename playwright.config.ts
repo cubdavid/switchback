@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 3100;
 export const FAKE_CANVAS_PORT = 4010;
 export const FAKE_LTI_PORT = 4020;
+export const FAKE_AI_PORT = 4030;
 export const FAKE_CANVAS_TOKEN = "e2e-canvas-token-0001";
 export const MAGIC_LINK_FILE = ".tmp/e2e-magic-link.txt";
 export const E2E_INSTRUCTOR = "instructor@example.com";
@@ -20,6 +21,10 @@ const env = {
   MAGIC_LINK_FILE,
   E2E_TEST_HOOKS: "1",
   ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  // One-click AI drafts talk to a stand-in server, never to Anthropic.
+  ANTHROPIC_API_KEY: "e2e-ai-key-0001",
+  AI_TEST_BASE_URL: `http://localhost:${FAKE_AI_PORT}`,
+  AI_DRAFTS_DAILY_LIMIT: "2",
 };
 
 export default defineConfig({
@@ -44,6 +49,13 @@ export default defineConfig({
       url: `http://localhost:${FAKE_LTI_PORT}/_health`,
       reuseExistingServer: false,
       env: { FAKE_LTI_PORT: String(FAKE_LTI_PORT), FAKE_LTI_TOOL: `http://localhost:${PORT}` },
+    },
+    {
+      // A stand-in Anthropic API for the AI drafts tests.
+      command: `node e2e/support/fake-anthropic.mjs`,
+      url: `http://localhost:${FAKE_AI_PORT}/_health`,
+      reuseExistingServer: false,
+      env: { FAKE_AI_PORT: String(FAKE_AI_PORT) },
     },
     {
       // Applies migrations to the test database, reseeds the demo lesson, then serves the production build.

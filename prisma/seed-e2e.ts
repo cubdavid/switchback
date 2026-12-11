@@ -346,6 +346,32 @@ async function seedCanvas(ownerId: string) {
   }
 }
 
+/** A lesson with captions and one question, for the AI drafts tests. */
+async function seedAi(ownerId: string) {
+  await db.aiDraftRun.deleteMany({ where: { userId: ownerId } });
+  const question = main.find((item) => item.type === "MULTIPLE_CHOICE")!;
+  await createLesson(ownerId, "e2e-ai", "E2E AI lesson", {}, [{ durationSec: 120, items: [question] }]);
+  const lesson = await db.lesson.findUniqueOrThrow({
+    where: { shareSlug: "e2e-ai" },
+    include: { clips: true },
+  });
+  const lines = [
+    "Welcome to watershed science.",
+    "A watershed is the land that drains to one stream.",
+    "Between storms, groundwater feeds the stream.",
+    "Pavement stops rain from soaking into the ground.",
+    "So a paved watershed floods faster after a storm.",
+  ];
+  await db.captionTrack.create({
+    data: {
+      clipId: lesson.clips[0].id,
+      language: "en",
+      label: "English",
+      cues: lines.map((text, i) => ({ startSec: 5 + i * 20, endSec: 20 + i * 20, text })),
+    },
+  });
+}
+
 /** The stand-in LMS of the LTI tests, registered as a platform, and a lesson with a free response. */
 async function seedLti(ownerId: string) {
   const issuer = "http://localhost:4020";
@@ -434,6 +460,7 @@ async function run() {
   await seedCanvas(owner.id);
   await seedTrail(owner.id);
   await seedLti(owner.id);
+  await seedAi(owner.id);
   console.log("Seeded e2e lessons: /l/e2e, /l/e2e-clips, /l/e2e-draft, /l/e2e-grades, /t/e2e-trail");
 }
 

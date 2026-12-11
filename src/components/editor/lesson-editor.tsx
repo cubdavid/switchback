@@ -32,12 +32,14 @@ import { ClipPanel } from "./clip-panel";
 import { InteractionForm } from "./interaction-form";
 import { SettingsPanel } from "./settings-panel";
 import type { CanvasInfo } from "@/components/canvas/send-to-canvas";
+import { type AiInfo, AiDraftsPanel } from "./ai-drafts-panel";
 import { SharePanel } from "./share-panel";
 import { Timeline } from "./timeline";
 
 const TYPES = Object.keys(INTERACTION_LABELS) as InteractionTypeName[];
 const SECTIONS = [
   { key: "build", label: "Build" },
+  { key: "ai", label: "AI drafts" },
   { key: "settings", label: "Settings" },
   { key: "share", label: "Share" },
 ] as const;
@@ -47,9 +49,15 @@ const selectClass =
   "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const UNSAVED = "You have unsaved changes to this interaction. Discard them?";
 
-type Props = { initial: EditorLesson; fakePlayer: boolean; origin: string; canvas: CanvasInfo };
+type Props = {
+  initial: EditorLesson;
+  fakePlayer: boolean;
+  origin: string;
+  canvas: CanvasInfo;
+  ai: AiInfo;
+};
 
-export function LessonEditor({ initial, fakePlayer, origin, canvas }: Props) {
+export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props) {
   const [lesson, setLesson] = useState(initial);
   const [section, setSection] = useState<Section>("build");
   const [clipId, setClipId] = useState(initial.clips[0]?.id ?? "");
@@ -324,6 +332,21 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas }: Props) {
           lesson={lesson}
           busy={pending}
           onSave={(input) => run(() => saveLesson(lesson.id, input), "Settings saved.")}
+        />
+      )}
+
+      {section === "ai" && (
+        <AiDraftsPanel
+          lesson={lesson}
+          ai={ai}
+          onAdded={(next, savedId, edit) => {
+            setLesson(next);
+            const saved = next.interactions.find((i) => i.id === savedId);
+            if (!edit || !saved) return;
+            setClipId(saved.clipId);
+            setSection("build");
+            open(saved);
+          }}
         />
       )}
 

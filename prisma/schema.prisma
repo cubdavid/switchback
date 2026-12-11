@@ -31,6 +31,7 @@ model User {
   trails           Trail[]
   canvasConnection CanvasConnection?
   canvasPushes     CanvasPush[]
+  aiDraftRuns      AiDraftRun[]
   discussionPosts  DiscussionPost[]
 }
 
@@ -109,6 +110,20 @@ enum LessonKind {
   QUESTIONS
 }
 
+/// One call to the Claude API for question drafts. Counts toward the daily limit and shows usage.
+model AiDraftRun {
+  id           String   @id @default(cuid())
+  userId       String
+  lessonId     String?
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
 model Lesson {
   id          String        @id @default(cuid())
   ownerId     String
@@ -125,6 +140,8 @@ model Lesson {
   /// Secret for the "share a copy with a colleague" link
   copyToken   String?       @unique
   dueAt       DateTime?
+  /// AI question drafts waiting for the instructor's review, validated by src/lib/ai/drafts.ts
+  aiDrafts    Json?
   /// Soft delete. Editors archive instead of deleting so learner work survives.
   archivedAt  DateTime?
   createdAt   DateTime      @default(now())
