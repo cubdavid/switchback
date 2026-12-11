@@ -121,13 +121,20 @@ export function step(
   const natural = delta > 0 && delta <= maxStep;
   const atEnd = clip.endSec !== null && cur >= clip.endSec - 0.05;
 
-  // Interactions the playhead crossed while playing. Seeks do not trigger interactions.
-  if (natural) {
+  // Interactions the playhead crossed while playing. Seeks do not trigger interactions, with one
+  // exception: when skipping ahead is off, a seek that lands a little past the furthest point
+  // watched (inside the tolerance above) still opens the questions it passed.
+  const crossedFrom = natural
+    ? state.prev
+    : !options.allowSkipAhead && cur > state.furthest
+      ? state.furthest
+      : null;
+  if (crossedFrom !== null) {
     // At the trimmed end, an interaction placed on the end itself still fires before the clip ends.
     const upTo = atEnd && clip.endSec !== null ? Math.max(cur, clip.endSec) : cur;
     const crossed = interactions
       .map((i) => ({ ...i, timeSec: effectiveTime(clip, i.timeSec) }))
-      .filter((i) => i.needsResponse && i.timeSec > state.prev && i.timeSec <= upTo)
+      .filter((i) => i.needsResponse && i.timeSec > crossedFrom && i.timeSec <= upTo)
       .sort((a, b) => a.timeSec - b.timeSec || a.position - b.position);
     if (crossed.length > 0) {
       const at = crossed[0].timeSec;

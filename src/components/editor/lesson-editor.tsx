@@ -1,5 +1,6 @@
 "use client";
 
+import { thenFocusMain } from "@/lib/focus";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
@@ -436,7 +437,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                       return;
                     open(null);
                     run(
-                      () => removeClip(lesson.id, clip.id),
+                      thenFocusMain(() => removeClip(lesson.id, clip.id)),
                       `${partName(clipIndex)} removed.`,
                       (fresh) => setClipId(fresh.clips[0]?.id ?? ""),
                     );

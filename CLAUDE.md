@@ -64,6 +64,9 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   `src/app/dashboard/ai-actions.ts`: its server actions.
   `src/components/editor/ai-drafts-panel.tsx`: the UI. `e2e/support/fake-anthropic.mjs`: stand-in
   Anthropic API for tests.
+- `src/lib/player/transcript.ts`: caption line and transcript logic (tested).
+  `src/components/player/transcript-panel.tsx`: the UI, under the video.
+- `e2e/a11y.spec.ts`: axe on every screen plus a 320 pixel reflow check. Add each new screen to it.
 - `src/components/player/`: the player UI and the YouTube and Vimeo wrappers.
 - `src/app/`: routes. `/` home, `/signin`, `/dashboard` (instructor), `/dashboard/lessons/[id]`
   (editor), `/dashboard/lessons/[id]/grades` (gradebook and CSV export), `/dashboard/canvas` (Canvas connection), `/dashboard/lti` (LTI connection), `/dashboard/trails/[id]` (Trail editor), `/dashboard/trails/[id]/grades` (Trail grades and CSV

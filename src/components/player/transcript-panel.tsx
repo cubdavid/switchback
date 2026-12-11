@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { loadTranscript } from "@/app/l/[slug]/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import {
   spokenClock,
   type TranscriptTrack,
 } from "@/lib/player/transcript";
+import type { Cue } from "@/lib/captions";
 
 // Captions and the searchable transcript for the learner. Both sit under the video. Nothing is
 // drawn over the player, and the player's own caption button keeps working.
@@ -22,6 +23,8 @@ type Props = {
   slug: string;
   /** Position of the video part on screen */
   clipPosition: number;
+  /** Start of the trim. A line that begins before it moves the video here. */
+  clipStartSec: number;
   showCaptions: boolean;
   showTranscript: boolean;
   /** Current video time, or null while the player is not ready */
@@ -42,6 +45,7 @@ function validLang(language: string): string | undefined {
 export function TranscriptPanel({
   slug,
   clipPosition,
+  clipStartSec,
   showCaptions,
   showTranscript,
   getTime,
@@ -55,8 +59,10 @@ export function TranscriptPanel({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [follow, setFollow] = useState(true);
-  const [time, setTime] = useState(0);
+  // The two cue indexes, not the time itself: the panel re-renders only when a line changes.
+  const [at, setAt] = useState({ caption: -1, current: -1 });
   const [note, setNote] = useState("");
+  const noteCount = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,8 +71,12 @@ export function TranscriptPanel({
       .then((result) => {
         if (cancelled) return;
         setTracks(result);
-        // The learner's own choice from an earlier visit.
-        setCaptionsOn(window.localStorage.getItem(CAPTIONS_KEY) === "on");
+        try {
+          // The learner's own choice from an earlier visit.
+          setCaptionsOn(window.localStorage.getItem(CAPTIONS_KEY) === "on");
+        } catch {
+          // Storage is blocked (common inside an LMS frame). Captions start off.
+        }
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -76,32 +86,65 @@ export function TranscriptPanel({
     };
   }, [slug]);
 
-  const track = tracks?.find((t) => t.language === language) ?? tracks?.[0];
+  // The chosen language, or the first one with lines for this part of the video.
+  const track =
+    tracks?.find((t) => t.language === language) ??
+    tracks?.find((t) => (t.clips[clipPosition]?.length ?? 0) > 0) ??
+    tracks?.[0];
   const cues = useMemo(() => track?.clips[clipPosition] ?? [], [track, clipPosition]);
   const watching = (showCaptions && captionsOn) || (showTranscript && open);
+
+  const place = useCallback(
+    (now: number) => {
+      const caption = activeCueIndex(cues, now);
+      const current = currentCueIndex(cues, now);
+      setAt((old) => (old.caption === caption && old.current === current ? old : { caption, current }));
+    },
+    [cues],
+  );
 
   // Follow the video while captions or the transcript are on screen.
   useEffect(() => {
     if (!watching || cues.length === 0) return;
     let busy = false;
-    const timer = window.setInterval(async () => {
+    let stopped = false;
+    const tick = async () => {
       if (busy) return;
       busy = true;
       try {
         const now = await getTime();
-        if (now !== null) setTime(now);
+        // No time yet (a new part is loading): show nothing from the old position.
+        if (!stopped) place(now ?? -1);
       } finally {
         busy = false;
       }
-    }, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [watching, cues, getTime]);
+    };
+    void tick();
+    const timer = window.setInterval(tick, POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [watching, cues, getTime, place]);
 
-  const captionIndex = activeCueIndex(cues, time);
-  const currentIndex = currentCueIndex(cues, time);
+  const captionIndex = at.caption < cues.length ? at.caption : -1;
+  const currentIndex = at.current < cues.length ? at.current : -1;
   const searching = query.trim() !== "";
   const hits = useMemo(() => searchCues(cues, query), [cues, query]);
-  const shown = searching ? hits : cues.map((_, i) => i);
+
+  const jump = useCallback(
+    (index: number) => {
+      const target = Math.max(clipStartSec, cues[index].startSec);
+      const refused = onSeek(target);
+      // Screen readers skip a repeated message, so each one is made unique.
+      noteCount.current += 1;
+      setNote(
+        `${refused ?? `Video moved to ${spokenClock(target)}.`}${"\u200b".repeat(noteCount.current % 2)}`,
+      );
+      if (!refused) place(target);
+    },
+    [cues, clipStartSec, onSeek, place],
+  );
 
   // Keep the line being spoken in view, inside the list only. The page itself never scrolls.
   useEffect(() => {
@@ -133,11 +176,6 @@ export function TranscriptPanel({
     } catch {
       // Private browsing: the choice lasts for this visit only.
     }
-  };
-  const jump = (index: number) => {
-    const refused = onSeek(cues[index].startSec);
-    setNote(refused ?? `Video moved to ${spokenClock(cues[index].startSec)}.`);
-    if (!refused) setTime(cues[index].startSec);
   };
 
   return (
@@ -247,45 +285,15 @@ export function TranscriptPanel({
                 className="relative max-h-80 overflow-y-auto rounded-md border"
                 data-testid="transcript-list"
               >
-                <ol className="flex flex-col">
-                  {shown.map((index) => {
-                    const cue = cues[index];
-                    const current = index === currentIndex;
-                    return (
-                      <li key={index} data-cue={index}>
-                        <button
-                          type="button"
-                          aria-current={current ? "true" : undefined}
-                          onClick={() => jump(index)}
-                          className={`flex w-full gap-3 px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 ${
-                            current
-                              ? "border-l-4 border-primary bg-muted font-medium"
-                              : "border-l-4 border-transparent"
-                          }`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="w-14 shrink-0 tabular-nums text-muted-foreground"
-                          >
-                            {cueClock(cue.startSec)}
-                          </span>
-                          <span className="sr-only">{spokenClock(cue.startSec)}.</span>
-                          <span>
-                            {highlight(cue.text, query).map((part, n) =>
-                              part.hit ? (
-                                <mark key={n} className="rounded-sm bg-[#fab24d] px-0.5 text-black">
-                                  {part.text}
-                                </mark>
-                              ) : (
-                                <span key={n}>{part.text}</span>
-                              ),
-                            )}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
+                {open && (
+                  <CueList
+                    cues={cues}
+                    hits={searching ? hits : null}
+                    query={query}
+                    currentIndex={currentIndex}
+                    onJump={jump}
+                  />
+                )}
               </div>
               <p className="text-sm text-muted-foreground">Pick a line to move the video to that moment.</p>
             </>
@@ -295,3 +303,53 @@ export function TranscriptPanel({
     </div>
   );
 }
+
+type CueListProps = {
+  cues: Cue[];
+  /** Indexes to show while searching, or null for every line */
+  hits: number[] | null;
+  query: string;
+  currentIndex: number;
+  onJump: (index: number) => void;
+};
+
+/** The lines of the transcript. Memoized: a long transcript re-renders only when a line changes. */
+const CueList = memo(function CueList({ cues, hits, query, currentIndex, onJump }: CueListProps) {
+  const shown = hits ?? cues.map((_, i) => i);
+  return (
+    <ol className="flex flex-col">
+      {shown.map((index) => {
+        const cue = cues[index];
+        const current = index === currentIndex;
+        return (
+          <li key={index} data-cue={index}>
+            <button
+              type="button"
+              aria-current={current ? "true" : undefined}
+              onClick={() => onJump(index)}
+              className={`flex w-full gap-3 px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 ${
+                current ? "border-l-4 border-primary bg-muted font-medium" : "border-l-4 border-transparent"
+              }`}
+            >
+              <span aria-hidden="true" className="w-14 shrink-0 tabular-nums text-muted-foreground">
+                {cueClock(cue.startSec)}
+              </span>
+              <span className="sr-only">{spokenClock(cue.startSec)}.</span>
+              <span>
+                {highlight(cue.text, query).map((part, n) =>
+                  part.hit ? (
+                    <mark key={n} className="rounded-sm bg-[#fab24d] px-0.5 text-black">
+                      {part.text}
+                    </mark>
+                  ) : (
+                    <span key={n}>{part.text}</span>
+                  ),
+                )}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+});

@@ -32,6 +32,8 @@ describe("activeCueIndex and currentCueIndex", () => {
     expect(activeCueIndex(cues, 9)).toBe(2);
     expect(activeCueIndex(cues, 20)).toBe(-1);
     expect(activeCueIndex([], 1)).toBe(-1);
+    // A long cue stays on screen after a short one inside it ends.
+    expect(activeCueIndex([cue(0, 10, "long"), cue(2, 4, "short")], 5)).toBe(0);
   });
   it("marks the last cue spoken in a gap", () => {
     expect(currentCueIndex(cues, 4.5)).toBe(0);
@@ -55,6 +57,12 @@ describe("search and highlight", () => {
     ]);
     expect(highlight("water, Water", "water").filter((p) => p.hit)).toHaveLength(2);
     expect(highlight("plain", "")).toEqual([{ text: "plain", hit: false }]);
+  });
+  it("matches text stored with separate accent marks", () => {
+    const nfd = [cue(0, 1, "cafe\u0301 au lait")];
+    expect(searchCues(nfd, "cafe au")).toEqual([0]);
+    expect(searchCues(cues, "cafe\u0301")).toEqual([2]);
+    expect(highlight("cafe\u0301 au lait", "café")[0]).toEqual({ text: "café", hit: true });
   });
   it("treats the query as text, never as a pattern", () => {
     expect(searchCues([cue(0, 1, "cost (USD) is 5.")], "(usd)")).toEqual([0]);

@@ -69,7 +69,12 @@ async function Grades({ params }: { params: Promise<{ id: string }> }) {
           No learners have started this Trail yet.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Trail scores"
+          className="overflow-x-auto rounded-lg border"
+        >
           <table className="w-full border-collapse text-sm">
             <caption className="sr-only">
               One row per learner. One column per section, then the combined Trail score.

@@ -1,5 +1,6 @@
 "use client";
 
+import { thenFocusMain } from "@/lib/focus";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { addLtiPlatform, removeLtiPlatform, saveLmsEmail } from "@/app/dashboard/lti-actions";
@@ -139,7 +140,11 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
                   onClick={() => {
                     if (!window.confirm(`Remove ${platform.name}? Launches from this LMS stop working.`))
                       return;
-                    run("lms", () => removeLtiPlatform(platform.id), `${platform.name} is removed.`);
+                    run(
+                      "lms",
+                      thenFocusMain(() => removeLtiPlatform(platform.id)),
+                      `${platform.name} is removed.`,
+                    );
                   }}
                 >
                   Remove

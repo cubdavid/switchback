@@ -13,7 +13,7 @@
 | 6   | SCORM 1.2 export of a quiz lesson or Trail                                                                                                                                                                                                              | Done   |
 | 7   | Canvas LTI 1.3: launch, Deep Linking, AGS grade passback, re-sync after manual grading, admin setup guide, tested on a local LTI test platform first                                                                                                    | Done   |
 | 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 | Done   |
-| 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             |        |
+| 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             | Done   |
 | 10  | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report                                                                                                                |        |
 | 11  | Hardening and deploy: security review, rate limits, backups, privacy page, production deploy with owner approval                                                                                                                                        |        |
 | 12  | Optional extras from the Later list, one at a time, only when asked                                                                                                                                                                                     |        |
@@ -67,6 +67,9 @@ video file uploads, Kaltura or Panopto sources.
 | 2026-12-11 | AI drafts work two ways: copy and paste through the owner's own Claude chat, or one click when `ANTHROPIC_API_KEY` is set | Owner choice. The free path keeps the product at zero cost. The key is optional |
 | 2026-12-11 | The one-click path uses `claude-opus-5-5` | Owner choice |
 | 2026-12-11 | AI drafts wait in a review list. Only drafts the instructor adds reach the timeline | Owner choice. Learners never see an unreviewed AI question |
+| 2026-12-11 | Captions show in a line under the video, never over the player | YouTube policy. The player's own caption button still works |
+| 2026-12-11 | The transcript stays readable ahead of the video when skipping is off. Only moving the video is limited | Learners who rely on text need the whole transcript |
+| 2026-12-11 | `@axe-core/playwright` added (dev only) | The standard automated accessibility checker. Runs on every screen in e2e |
 | 2026-12-11 | `@anthropic-ai/sdk` added | Official SDK. Typed errors, retries and timeouts with no hand-written HTTP |
 
 ## Known platform limits to design around

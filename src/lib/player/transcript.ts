@@ -41,23 +41,41 @@ export function activeCueIndex(cues: Cue[], timeSec: number): number {
       hi = mid - 1;
     }
   }
-  return found >= 0 && timeSec < cues[found].endSec ? found : -1;
+  // The latest cue has ended: an earlier, longer cue might still be on screen.
+  for (let i = found; i >= 0 && i > found - 5; i--) {
+    if (timeSec < cues[i].endSec) return i;
+  }
+  return -1;
 }
 
 /** The cue to mark in the transcript: the one being spoken, or the last one spoken. */
 export function currentCueIndex(cues: Cue[], timeSec: number): number {
+  let lo = 0;
+  let hi = cues.length - 1;
   let found = -1;
-  for (let i = 0; i < cues.length && cues[i].startSec <= timeSec; i++) found = i;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cues[mid].startSec <= timeSec) {
+      found = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
   return found;
 }
 
 /** Lower case with accents removed, one character out for each character in. */
-function fold(text: string): string {
+function fold(source: string): string {
   let out = "";
-  for (const ch of text) {
-    const base = ch.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  for (const ch of source) {
+    const base = ch
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace("ς", "σ");
     // Keep the length equal to the source, so match positions line up.
-    out += base.length === ch.length ? base : ch.toLowerCase().length === ch.length ? ch.toLowerCase() : ch;
+    out += base.length === ch.length ? base : ch;
   }
   return out;
 }
@@ -65,9 +83,11 @@ function fold(text: string): string {
 export type TextPart = { text: string; hit: boolean };
 
 /** Splits text around every match of the query, for highlighting. */
-export function highlight(text: string, query: string): TextPart[] {
-  const needle = fold(query.trim());
-  if (!needle) return [{ text, hit: false }];
+export function highlight(source: string, query: string): TextPart[] {
+  const needle = fold(query.trim().normalize("NFC"));
+  if (!needle) return [{ text: source, hit: false }];
+  // Composed form first, so a letter and its accent are one character on both sides.
+  const text = source.normalize("NFC");
   const hay = fold(text);
   const parts: TextPart[] = [];
   let from = 0;
@@ -82,11 +102,11 @@ export function highlight(text: string, query: string): TextPart[] {
 
 /** Indexes of the cues that hold the query. An empty query matches nothing. */
 export function searchCues(cues: Cue[], query: string): number[] {
-  const needle = fold(query.trim());
+  const needle = fold(query.trim().normalize("NFC"));
   if (!needle) return [];
   const hits: number[] = [];
   cues.forEach((cue, i) => {
-    if (fold(cue.text).includes(needle)) hits.push(i);
+    if (fold(cue.text.normalize("NFC")).includes(needle)) hits.push(i);
   });
   return hits;
 }

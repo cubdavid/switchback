@@ -412,9 +412,52 @@ adds the question twice; no site-wide spend cap (set a spend limit on the Anthro
 Not proven: a call to the real Anthropic API (no key in this environment), and how long a real
 run takes against the 300 second page limit on Vercel.
 
+### Stage 9: captions, transcript and the accessibility audit
+
+Captions and transcript (learner lesson page and Trail video sections):
+
+- "Captions under the video": a caption line below the player, off until the learner turns it
+  on, remembered in the browser. Nothing is drawn over the player. The player's own caption
+  button keeps working.
+- "Show transcript": every caption line with its time. Search ignores case and accents and
+  marks matches. Picking a line moves the video. The line being spoken is marked and kept in
+  view ("Follow the video").
+- A language picker shows when a lesson has caption files in more than one language.
+- The transcript follows the skip-ahead rule: with skipping off, a line past the furthest point
+  watched is refused with a plain message. Lines stay readable.
+- Lines outside the trim or inside a skipped segment are left out.
+- Both follow the existing lesson settings "Offer captions" and "Show the searchable
+  transcript". Captions load after the page, through `loadTranscript`.
+- Share shows a note when a video part has no caption file. Publishing still works.
+- Code: `src/lib/player/transcript.ts` (tested), `getTranscript` in `src/server/play.ts`,
+  `src/components/player/transcript-panel.tsx`.
+
+Accessibility audit (WCAG 2.1 A and AA):
+
+- Automated: `e2e/a11y.spec.ts` runs axe on every public, learner and instructor screen and
+  checks that each screen fits a 320 pixel wide viewport with no sideways scrolling.
+- Manual: a code review of keyboard access, focus order, focus visibility, headings, errors,
+  status messages, reflow, contrast, language and media alternatives.
+- Fixed: red text on a red tint below 4.5:1, toolbar buttons whose names did not hold their
+  visible text, header, editor tabs, editor grid and file picker overflowing at 320 pixels, no
+  focus or announcement after "Start lesson" and "Retake lesson", focus lost after deleting a
+  lesson, folder, Trail, video part or LMS, score tables not scrollable by keyboard, answer
+  feedback announced twice, fill-in-the-blank inputs with no sentence context, timeline markers
+  with the same name.
+- Playback engine fix found by the review: with skipping off, a seek that landed up to 2 seconds
+  past the furthest point watched passed a question without opening it. The question now opens.
+
+Open items (Stage 11):
+
+- Question form errors in the editor show in one alert and are not tied to the failing field.
+- Adding an image in the rich text editor uses chained browser prompts.
+- With skipping off, learners read the whole transcript ahead of the video. Owner decision.
+- The audit ran in Chromium with axe and by code review. No screen reader session (NVDA,
+  JAWS, VoiceOver) and no Safari run happened here.
+
 ## Next
 
-Stage 9, searchable transcript panel, caption display and a full accessibility audit.
+Stage 10, social video annotation.
 
 ## How to run
 

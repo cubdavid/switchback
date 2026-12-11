@@ -144,12 +144,16 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
   }, []);
 
   const begin = useCallback(
-    (next: SessionState) => {
+    (next: SessionState, byLearner = false) => {
       setSession(next);
       setQueue([]);
       setLoad({ ...loadFor(lesson, next), nonce: Date.now() });
+      // The join form or the summary is gone now. Put focus on the panel that replaced it.
+      if (!byLearner) return;
+      window.setTimeout(() => outlineRef.current?.focus(), 0);
+      announce("Lesson started. Play the video to begin.");
     },
-    [lesson],
+    [lesson, announce],
   );
 
   // Fallback for browsers that block the cookie inside an iframe: resume from the stored token.
@@ -307,6 +311,8 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
       if (!lesson.settings.allowSkipAhead && sec > engine.furthest) {
         return "Skipping ahead is turned off for this lesson. Pick a line you have already watched.";
       }
+      // Like a jump made by the app: a question right after the chosen line still opens.
+      engineRef.current = { prev: sec - 0.01, furthest: engine.furthest };
       settleUntilRef.current = Date.now() + SETTLE_MS;
       controller.seekTo(sec);
       return null;
@@ -522,7 +528,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
     const next = await retakeLesson(lesson.slug, tokenRef.current).catch(() => null);
     setStarting(false);
     if (next) {
-      begin(next);
+      begin(next, true);
       announce("New attempt started. Your score was reset.");
     }
   }
@@ -594,6 +600,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
             <TranscriptPanel
               slug={lesson.slug}
               clipPosition={clip.position}
+              clipStartSec={clip.startSec}
               showCaptions={lesson.settings.showCaptions}
               showTranscript={lesson.settings.showTranscript}
               getTime={videoTime}
@@ -627,7 +634,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
               } catch {
                 // Storage is blocked. The cookie still works where cookies are allowed.
               }
-              begin(r.session);
+              begin(r.session, true);
               return null;
             }}
             onLeave={handleLeave}
@@ -635,7 +642,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
               setStarting(true);
               const s = await startLesson(lesson.slug, tokenRef.current).catch(() => null);
               setStarting(false);
-              if (s) begin(s);
+              if (s) begin(s, true);
             }}
           />
         )}

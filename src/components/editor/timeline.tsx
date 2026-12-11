@@ -78,7 +78,7 @@ export function Timeline(props: Props) {
           className="pointer-events-none absolute inset-y-0 w-0.5 bg-foreground"
           style={{ left: pct(currentTime) }}
         />
-        {interactions.map((interaction) => {
+        {interactions.map((interaction, order) => {
           const time = drag?.id === interaction.id ? drag.time : interaction.timeSec;
           const selected = interaction.id === selectedId;
           return (
@@ -86,7 +86,7 @@ export function Timeline(props: Props) {
               key={interaction.id}
               type="button"
               role="slider"
-              aria-label={`${INTERACTION_LABELS[interaction.type]} marker`}
+              aria-label={`Marker ${order + 1}: ${INTERACTION_LABELS[interaction.type]}${selected ? ", selected" : ""}`}
               aria-valuemin={Math.round(clip.startSec)}
               aria-valuemax={Math.round(end)}
               aria-valuenow={Math.round(time)}

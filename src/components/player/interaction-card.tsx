@@ -205,7 +205,6 @@ export function InteractionCard({ interaction, previous, api, onResult, onContin
         <div
           ref={feedbackRef}
           tabIndex={-1}
-          role="status"
           className="flex flex-col gap-2 rounded-lg border bg-muted px-3 py-3 text-sm outline-none"
           data-outcome={result.outcome}
         >
@@ -323,14 +322,18 @@ function Body(p: BodyProps) {
       let n = 0;
       return (
         <div role="group" aria-labelledby={p.labelledBy} className="text-sm leading-loose">
-          {body.parts.map((part, i) =>
-            "text" in part ? (
+          {body.parts.map((part, i) => {
+            // The words before a blank go into its name, so the sentence is heard in forms mode.
+            const before =
+              i > 0 && "text" in body.parts[i - 1] ? (body.parts[i - 1] as { text: string }).text : "";
+            const lead = before.trim().split(/\s+/).slice(-8).join(" ");
+            return "text" in part ? (
               <span key={i}>{part.text}</span>
             ) : (
               <input
                 key={i}
                 type="text"
-                aria-label={`Blank ${++n} of ${total}`}
+                aria-label={`Blank ${++n} of ${total}${lead ? `, after: ${lead}` : ""}`}
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
@@ -339,8 +342,8 @@ function Body(p: BodyProps) {
                 onChange={(e) => p.setBlanks({ ...p.blanks, [part.blankId]: e.target.value })}
                 className={`${inputClass} mx-1 inline-block w-36 py-1`}
               />
-            ),
-          )}
+            );
+          })}
         </div>
       );
     }

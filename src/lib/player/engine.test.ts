@@ -230,3 +230,19 @@ describe("slow timers and faster playback", () => {
     expect(step(s, 14, clip, [], { allowSkipAhead: false, maxStep: 5 }).state.furthest).toBe(14);
   });
 });
+
+describe("a seek just past the furthest point with skipping off", () => {
+  it("opens the question it passed and does not skip it", () => {
+    const clip = { startSec: 0, endSec: 100, skipSegments: [] };
+    const question = { id: "q", timeSec: 51, position: 0, needsResponse: true };
+    const result = step({ prev: 10.2, furthest: 50 }, 51.5, clip, [question], { allowSkipAhead: false });
+    expect(result.actions).toEqual([{ type: "open", at: 51, ids: ["q"] }]);
+    expect(result.state.furthest).toBe(51);
+  });
+  it("still lets a seek pass questions when skipping is allowed", () => {
+    const clip = { startSec: 0, endSec: 100, skipSegments: [] };
+    const question = { id: "q", timeSec: 51, position: 0, needsResponse: true };
+    const result = step({ prev: 10.2, furthest: 50 }, 51.5, clip, [question], { allowSkipAhead: true });
+    expect(result.actions).toEqual([]);
+  });
+});
