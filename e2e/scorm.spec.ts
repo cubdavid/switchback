@@ -28,8 +28,8 @@ function fileFromZip(zip: Buffer, name: string): string {
 }
 
 // A stand-in LMS: a page that offers the SCORM 1.2 API and frames the package's launcher.
-const lmsPage = `<!doctype html><html><body><script>
-  window.scorm = { values: { "cmi.core.student_id": "9001", "cmi.core.student_name": "Sam Scorm", "cmi.core.lesson_status": "not attempted" }, calls: [] };
+const lmsPage = (id = "9001", name = "Sam Scorm") => `<!doctype html><html><body><script>
+  window.scorm = { values: { "cmi.core.student_id": "${id}", "cmi.core.student_name": "${name}", "cmi.core.lesson_status": "not attempted" }, calls: [] };
   window.API = {
     LMSInitialize: function () { window.scorm.calls.push("init"); return "true"; },
     LMSGetValue: function (key) { return window.scorm.values[key] || ""; },
@@ -46,9 +46,11 @@ const value = (page: Page, key: string) =>
     key,
   );
 
-async function openInLms(page: Page, launcher: string): Promise<FrameLocator> {
+async function openInLms(page: Page, launcher: string, student?: [string, string]): Promise<FrameLocator> {
+  await page.unroute("**/__scorm/host.html");
+  await page.unroute("**/__scorm/index.html");
   await page.route("**/__scorm/host.html", (route) =>
-    route.fulfill({ contentType: "text/html", body: lmsPage }),
+    route.fulfill({ contentType: "text/html", body: lmsPage(...(student ?? [])) }),
   );
   await page.route("**/__scorm/index.html", (route) =>
     route.fulfill({ contentType: "text/html", body: launcher }),
@@ -125,6 +127,25 @@ test.describe.serial("SCORM package", () => {
     await page.reload();
     await expect.poll(() => value(page, "cmi.core.score.raw"), { timeout: 15_000 }).toBe("100");
     expect(await value(page, "cmi.core.lesson_status")).toBe("completed");
+
+    // A shared computer: the next student gets their own fresh start, and the first student's
+    // score never reaches the second student's record.
+    const second = await openInLms(page, lessonLauncher, ["9002", "Pat Other"]);
+    await expect(second.getByText("Pat Other").first()).toBeVisible({ timeout: 15_000 });
+    await expect(second.getByText("Sam Scorm")).toHaveCount(0);
+    await expect(
+      second
+        .getByRole("complementary", { name: "Lesson panel" })
+        .getByRole("button", { name: "Start lesson" }),
+    ).toBeVisible();
+    expect(await value(page, "cmi.core.score.raw")).toBeUndefined();
+    expect(await value(page, "cmi.core.lesson_status")).toBe("incomplete");
+
+    // The first student comes back on the same computer and also starts fresh: a sign-in kept
+    // by the browser is trusted only for the student it was made for.
+    const back = await openInLms(page, lessonLauncher);
+    await expect(back.getByText("Sam Scorm").first()).toBeVisible({ timeout: 15_000 });
+    expect(await value(page, "cmi.core.score.raw")).toBeUndefined();
   });
 
   test("a Trail in a package starts with no form and reports nothing until it is finished", async ({
@@ -146,7 +167,8 @@ test.describe.serial("SCORM package", () => {
       route.fulfill({ contentType: "text/html", body: lessonLauncher }),
     );
     await page.goto("/__scorm/index.html");
-    await expect(page.getByRole("status")).toContainText("not connected to a gradebook");
+    await expect(page.locator("#note")).toContainText("not connected to a gradebook");
+    await expect(page.getByRole("heading", { level: 1, name: "E2E Canvas lesson" })).toBeVisible();
     // With no name from an LMS, the usual form shows.
     await expect(page.frameLocator("#activity").getByLabel("Email")).toBeVisible();
   });

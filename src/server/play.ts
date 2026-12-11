@@ -159,6 +159,15 @@ function cookieOptions() {
   };
 }
 
+/** Remembers which LMS student this browser's learner belongs to (a hash, never the raw ID). */
+export const SCORM_WHO_COOKIE = "sb_scorm_who";
+export async function setScormWho(who: string): Promise<void> {
+  (await cookies()).set(SCORM_WHO_COOKIE, who, { ...cookieOptions(), maxAge: LEARNER_COOKIE_MAX_AGE });
+}
+export async function readScormWho(): Promise<string | null> {
+  return (await cookies()).get(SCORM_WHO_COOKIE)?.value ?? null;
+}
+
 /** Signs this browser in as an existing learner (used by the instructor preview). */
 export async function signInLearner(learnerId: string): Promise<void> {
   const token = await signLearnerToken(learnerId);

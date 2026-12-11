@@ -19,9 +19,7 @@ export function scormManifest(id: string, title: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <manifest identifier="switchback-${safeId}" version="1.0"
   xmlns="http://www.imsproject.org/xsd/imscp_rootv1p1p2"
-  xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_rootv1p2"
-  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-  xsi:schemaLocation="http://www.imsproject.org/xsd/imscp_rootv1p1p2 imscp_rootv1p1p2.xsd http://www.adlnet.org/xsd/adlcp_rootv1p2 adlcp_rootv1p2.xsd">
+  xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_rootv1p2">
   <metadata>
     <schema>ADL SCORM</schema>
     <schemaversion>1.2</schemaversion>
@@ -65,16 +63,21 @@ export function scormLauncher(activityUrl: string, title: string): string {
 <title>${safeTitle}</title>
 <style>
   html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
-  body { display: flex; flex-direction: column; }
+  main { display: flex; flex-direction: column; height: 100%; }
+  h1 { margin: 0; padding: 8px 12px 0; font-size: 18px; }
+  #note:empty { display: none; }
   iframe { flex: 1; width: 100%; border: 0; min-height: 600px; }
   p { margin: 0; padding: 8px 12px; font-size: 14px; }
   #note { background: #fff4d6; color: #1a1a1a; }
 </style>
 </head>
 <body>
-<p id="note" role="status" hidden></p>
+<main>
+<h1>${safeTitle}</h1>
+<p id="note" role="status"></p>
 <p><a id="direct" target="_blank" rel="noopener">Open “${safeTitle}” in a new tab</a> if the activity does not load. Your score reaches the gradebook only from this page.</p>
 <iframe id="activity" title="${safeTitle}" allow="fullscreen; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+</main>
 <script>
 (function () {
   var config = ${config};
@@ -85,14 +88,15 @@ export function scormLauncher(activityUrl: string, title: string): string {
   // SCORM 1.2: the LMS offers an object named API on a parent window or on the opener.
   function findApi(start) {
     var win = start, hops = 0;
-    try {
-      while (win && hops < 12) {
-        if (win.API) return win.API;
-        if (win.parent === win) break;
-        win = win.parent;
-        hops += 1;
-      }
-    } catch (e) {}
+    while (win && hops < 12) {
+      // A window on another site refuses the lookup. Keep climbing past it.
+      try { if (win.API) return win.API; } catch (e) {}
+      var up = null;
+      try { up = win.parent; } catch (e) {}
+      if (!up || up === win) break;
+      win = up;
+      hops += 1;
+    }
     return null;
   }
   var api = findApi(window);
@@ -118,7 +122,6 @@ export function scormLauncher(activityUrl: string, title: string): string {
       call("LMSCommit", "");
     }
   } else {
-    note.hidden = false;
     note.textContent = "This page is not connected to a gradebook. Open the activity from your course to have your score recorded.";
   }
 
@@ -140,10 +143,9 @@ export function scormLauncher(activityUrl: string, title: string): string {
         call("LMSSetValue", "cmi.core.score.max", "100");
         call("LMSSetValue", "cmi.core.score.raw", String(percent));
         call("LMSSetValue", "cmi.core.lesson_status", "completed");
-      } else {
-        call("LMSSetValue", "cmi.core.lesson_status", "incomplete");
+        call("LMSCommit", "");
       }
-      call("LMSCommit", "");
+      // Unfinished work writes nothing: a finished record in the LMS is never set back.
     }
   });
 

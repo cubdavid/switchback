@@ -269,6 +269,14 @@ Open items from Stage 5:
 - No migration. 174 unit tests and 30 end-to-end tests. The SCORM tests load the real launcher
   from the downloaded package inside a stand-in LMS page.
 
+- Fresh-eyes review done. No critical findings. The zip, the escaping, the message checks and
+  the server side came back clean. Fixed: a sign-in kept by the browser is used only for the
+  LMS student it was made for (a hash of the LMS ID sits beside the sign-in), so on a shared
+  computer one student's score never reaches another student's record. A new learner is made
+  once per visit at most, so blocked storage cannot loop. Unfinished work never sets a finished
+  LMS record back to incomplete. Polling pauses in a hidden tab and stops after a finished
+  score. The launcher has a main landmark and a heading.
+
 SCORM rules worth knowing:
 
 - SCORM scores are reported by the student's browser. This is how SCORM works everywhere. A
@@ -281,6 +289,12 @@ SCORM rules worth knowing:
 
 Open items from Stage 6:
 
+- With cookies blocked inside the LMS frame, a Trail in a package falls back to the join form,
+  and the automatic start leaves a name-only row with no work in the Trail grades.
+- `scormEnter`, `joinLesson` and `joinTrail` create learner rows with no rate limit. Review in
+  Stage 11.
+- Learners with no email always show as unmatched in Send grades. Correct, since SCORM carries
+  their score.
 - Untested against real Canvas. The owner uploads a package to a sandbox course and checks the
   gradebook.
 

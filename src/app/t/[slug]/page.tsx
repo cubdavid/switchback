@@ -66,7 +66,7 @@ async function Trail({ params, searchParams }: { params: Promise<{ slug: string 
         )}
       </div>
 
-      <ScormBridge kind="trail" slug={trail.shareSlug} hasLearner={Boolean(joined && learner)} />
+      <ScormBridge kind="trail" slug={trail.shareSlug} />
       {!joined || !learner ? (
         <>
           <p className="text-sm text-muted-foreground">

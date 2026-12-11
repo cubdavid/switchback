@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
-import { joinScorm, scormReport } from "@/app/scorm-actions";
+import { scormEnter, scormReport } from "@/app/scorm-actions";
 import { SCORM_MESSAGES, scormPercent } from "@/lib/scorm/messages";
 
 // Runs only when the page sits inside a Switchback SCORM package (the launcher adds ?scorm=1).
-// It does two jobs: start the learner with the name from the LMS, and pass the score of record
-// to the launcher, which hands it to the LMS.
+// It does two jobs: make sure the learner in this browser is the LMS student who opened the
+// package, and pass that learner's score of record to the launcher, which hands it to the LMS.
 
 const TOKEN_KEY = "sb_learner_token";
+const WHO_KEY = "sb_scorm_who";
 const MODE_KEY = "sb_scorm";
-const TRIED_KEY = "sb_scorm_joined";
+/** Added to the address after a new learner was made, so a reload never makes a second one. */
+const JOINED_PARAM = "sj";
 /** Other parts of the page fire this when the learner finishes something. */
 export const PROGRESS_EVENT = "switchback:progress";
 
@@ -33,19 +35,26 @@ const write = (key: string, value: string) => {
   }
 };
 
-type Props = { kind: "lesson" | "trail"; slug: string; hasLearner: boolean };
+type Props = { kind: "lesson" | "trail"; slug: string };
 
-export function ScormBridge({ kind, slug, hasLearner }: Props) {
+export function ScormBridge({ kind, slug }: Props) {
   useEffect(() => {
     if (window.parent === window) return;
-    const flagged = new URLSearchParams(window.location.search).get("scorm") === "1";
+    const params = new URLSearchParams(window.location.search);
+    const flagged = params.get("scorm") === "1";
     // Links inside a Trail drop the flag from the address, so the tab remembers it.
     if (flagged) write(MODE_KEY, "1");
     if (!flagged && read(MODE_KEY) !== "1") return;
 
     let stopped = false;
+    let entered = false;
     let last = "";
+    let done = false;
+    let timer = 0;
+
     const report = async () => {
+      // Nothing is reported until the learner is known to be this LMS student.
+      if (!entered || stopped) return;
       const result = await scormReport(kind, slug, read(TOKEN_KEY)).catch(() => null);
       if (stopped || !result) return;
       const message = {
@@ -54,36 +63,59 @@ export function ScormBridge({ kind, slug, hasLearner }: Props) {
         percent: scormPercent(result),
       };
       const key = JSON.stringify(message);
-      if (key === last) return;
-      last = key;
-      // The launcher's address is not known here. The message holds only this learner's own score.
-      window.parent.postMessage(message, "*");
+      if (key !== last) {
+        last = key;
+        // The launcher's address is not known here. The message holds only this learner's own score.
+        window.parent.postMessage(message, "*");
+      }
+      // A finished score needs no more polling. A later change still arrives through the events.
+      if (result.complete && !done) {
+        done = true;
+        window.clearInterval(timer);
+      }
     };
 
     const onMessage = async (event: MessageEvent) => {
-      if (event.source !== window.parent) return;
-      const data = event.data as { type?: unknown; name?: unknown } | null;
-      if (!data || data.type !== SCORM_MESSAGES.learner) return;
-      const name = typeof data.name === "string" ? data.name.trim() : "";
-      // Join once per tab. If the browser then keeps no sign-in, the usual form shows.
-      if (hasLearner || !name || read(TOKEN_KEY) || read(TRIED_KEY)) return;
-      write(TRIED_KEY, "1");
-      const joined = await joinScorm(kind, slug, name).catch(() => null);
-      if (stopped || !joined?.ok) return;
-      write(TOKEN_KEY, joined.token);
-      window.location.reload();
+      if (event.source !== window.parent || entered) return;
+      const data = event.data as { type?: unknown; name?: unknown; id?: unknown; tracked?: unknown } | null;
+      if (!data || data.type !== SCORM_MESSAGES.learner || data.tracked !== true) return;
+      const id = typeof data.id === "string" ? data.id : "";
+      const name = typeof data.name === "string" ? data.name : "";
+      if (!id) return;
+      // One new learner per visit at most: after the reload the address carries the marker.
+      const mayCreate = params.get(JOINED_PARAM) !== "1";
+      const result = await scormEnter(
+        kind,
+        slug,
+        { id, name },
+        { token: read(TOKEN_KEY), who: read(WHO_KEY) },
+        mayCreate,
+      ).catch(() => null);
+      if (stopped || !result || result.status === "none") return;
+      if (result.status === "created") {
+        write(TOKEN_KEY, result.token);
+        write(WHO_KEY, result.who);
+        const next = new URL(window.location.href);
+        next.searchParams.set("scorm", "1");
+        next.searchParams.set(JOINED_PARAM, "1");
+        window.location.replace(next.toString());
+        return;
+      }
+      entered = true;
+      void report();
     };
 
     window.addEventListener("message", onMessage);
     window.parent.postMessage({ type: SCORM_MESSAGES.ready }, "*");
-    void report();
     const onProgress = () => void report();
     const onVisible = () => {
       if (document.visibilityState === "visible") void report();
     };
     window.addEventListener(PROGRESS_EVENT, onProgress);
     document.addEventListener("visibilitychange", onVisible);
-    const timer = window.setInterval(report, 30_000);
+    timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void report();
+    }, 30_000);
     return () => {
       stopped = true;
       window.removeEventListener("message", onMessage);
@@ -91,6 +123,6 @@ export function ScormBridge({ kind, slug, hasLearner }: Props) {
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(timer);
     };
-  }, [kind, slug, hasLearner]);
+  }, [kind, slug]);
   return null;
 }

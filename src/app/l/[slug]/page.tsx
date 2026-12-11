@@ -33,7 +33,7 @@ async function Lesson({ params }: { params: Promise<{ slug: string }> }) {
         <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
         {lesson.description && <p className="text-muted-foreground">{lesson.description}</p>}
       </div>
-      <ScormBridge kind="lesson" slug={lesson.shareSlug} hasLearner={visitor.kind !== "new"} />
+      <ScormBridge kind="lesson" slug={lesson.shareSlug} />
       <LessonPlayer lesson={toLessonView(lesson)} visitor={visitor} fakePlayer={fakePlayer} />
     </main>
   );
