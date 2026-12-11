@@ -1,5 +1,6 @@
 "use client";
 
+import { announceProgress } from "@/components/player/scorm-bridge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -156,6 +157,7 @@ export function QuizPlayer({ slug, visitor, questionCount, points, nextHref, ove
     moved.current = true;
     setSession(done);
     setAnnouncement("Section complete.");
+    announceProgress();
     // The section list and the Trail score come from the server.
     router.refresh();
   }

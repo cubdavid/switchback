@@ -133,7 +133,8 @@ export async function resolveLearner(token?: string | null): Promise<Learner | n
 /** Creates a share-link learner and signs them in. Returns the token for the fallback path. */
 export async function createLearner(
   name: string,
-  email: string,
+  /** null for a learner who arrives through a SCORM package: the LMS gives a name and no email */
+  email: string | null,
 ): Promise<{ learner: Learner; token: string }> {
   const learner = await db.learner.create({
     data: { name, email },

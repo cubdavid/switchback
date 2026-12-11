@@ -253,6 +253,37 @@ Open items from Stage 5:
 - The grades report is announced when inserted. Several sends to one course share link names.
 - The embed has a fixed height (760 for a lesson, 900 for a Trail). No auto-resize.
 
+### Stage 6: SCORM 1.2 export
+
+- Download SCORM package (.zip) in a lesson's Share tab and in the Trail editor, with
+  click-by-click Canvas steps. Published work only.
+- The package is a thin wrapper: `imsmanifest.xml` plus one launcher page. The launcher finds
+  the LMS, frames the live lesson or Trail and passes the score to the LMS. Answers stay in
+  Switchback, so the Switchback gradebook keeps working. Later edits need no new upload.
+- Students start with the name from the LMS and no form. Their gradebook row has no email.
+- The score reaches the LMS as a percent (0 to 100) once the lesson or the whole Trail is
+  finished, and again each time the student opens the activity. An unfinished activity reports
+  "incomplete" and no score.
+- Opened outside an LMS, the launcher says no gradebook is connected and the usual form shows.
+- Logic in `src/lib/scorm/` (tested, and a standard unzip tool reads the package back).
+- No migration. 174 unit tests and 30 end-to-end tests. The SCORM tests load the real launcher
+  from the downloaded package inside a stand-in LMS page.
+
+SCORM rules worth knowing:
+
+- SCORM scores are reported by the student's browser. This is how SCORM works everywhere. A
+  determined student might alter a score. LTI (Stage 7) reports server to server.
+- A manual grade given after the student finished reaches Canvas the next time the student
+  opens the assignment. Until then, adjust the grade in Canvas by hand if timing matters.
+- A new device or a private window starts a fresh attempt for a SCORM student. Canvas keeps
+  the earlier score until the new attempt is finished.
+- The package holds the site address from the moment of download. Download from production.
+
+Open items from Stage 6:
+
+- Untested against real Canvas. The owner uploads a package to a sandbox course and checks the
+  gradebook.
+
 Open items from Stage 4:
 
 - The Trail page reads the learner from the cookie only. A browser that blocks the cookie
@@ -272,8 +303,8 @@ Open items from Stage 4:
 
 ## Next
 
-Stage 6, SCORM 1.2 export of a quiz lesson or Trail (thin online wrapper, click-by-click upload
-steps for Canvas).
+Stage 7, LTI 1.3 (launch, Deep Linking, grade passback with AGS). Needs a Canvas admin to
+install the tool, so the owner's email to USU comes first.
 
 ## How to run
 
