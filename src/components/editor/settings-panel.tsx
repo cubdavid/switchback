@@ -1,5 +1,6 @@
 "use client";
 
+import { notesScored, targetText } from "@/lib/notes/notes";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -131,7 +132,7 @@ export function SettingsPanel({ lesson, busy, onSave }: Props) {
               id={`${id}-${toggle.key}`}
               type="checkbox"
               className="mt-0.5 size-4 accent-primary"
-              checked={settings[toggle.key]}
+              checked={settings[toggle.key] === true}
               aria-describedby={`${id}-${toggle.key}-help`}
               onChange={(e) => setSettings({ ...settings, [toggle.key]: e.target.checked })}
             />
@@ -145,6 +146,60 @@ export function SettingsPanel({ lesson, busy, onSave }: Props) {
             </div>
           </div>
         ))}
+      </fieldset>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="text-sm font-medium">Class notes</legend>
+        <div className="flex items-start gap-2">
+          <input
+            id={`${id}-notes`}
+            type="checkbox"
+            className="mt-0.5 size-4 accent-primary"
+            checked={settings.notesEnabled}
+            aria-describedby={`${id}-notes-help`}
+            onChange={(e) => setSettings({ ...settings, notesEnabled: e.target.checked })}
+          />
+          <div className="flex flex-col">
+            <label htmlFor={`${id}-notes`} className="text-sm font-medium">
+              Let learners post notes on the video
+            </label>
+            <span id={`${id}-notes-help`} className="text-sm text-muted-foreground">
+              Learners post timestamped notes and questions, reply and upvote. Classmates see a first name and
+              last initial. Manage groups and posts in the Notes section.
+            </span>
+          </div>
+        </div>
+        {settings.notesEnabled && (
+          <div className="flex flex-col gap-3 pl-6">
+            <div className="flex flex-wrap items-end gap-4">
+              {(
+                [
+                  ["notesPoints", "Points for taking part", 100],
+                  ["notesTargetNotes", "Notes needed", 20],
+                  ["notesTargetReplies", "Replies needed", 20],
+                ] as const
+              ).map(([key, label, max]) => (
+                <div key={key} className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${id}-${key}`}>{label}</Label>
+                  <Input
+                    id={`${id}-${key}`}
+                    type="number"
+                    min={0}
+                    max={max}
+                    step={key === "notesPoints" ? 0.5 : 1}
+                    className="w-28"
+                    value={Number.isNaN(settings[key]) ? "" : settings[key]}
+                    onChange={(e) => setSettings({ ...settings, [key]: e.target.valueAsNumber })}
+                  />
+                </div>
+              ))}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {notesScored(settings)
+                ? `A learner earns ${settings.notesPoints} point${settings.notesPoints === 1 ? "" : "s"} after posting ${targetText(settings)}. The points are all or nothing and join the lesson score. They count posts, not quality.`
+                : "With 0 points, notes do not change the lesson score."}
+            </p>
+          </div>
+        )}
       </fieldset>
       <Button type="submit" className="self-start" disabled={busy}>
         Save settings

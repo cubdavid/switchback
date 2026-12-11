@@ -237,6 +237,61 @@ function apiError(error: unknown): string {
   return "Drafting failed. Try again, or use the copy and paste path.";
 }
 
+/**
+ * One counted call to Claude for an instructor: checks the daily limit, records token use and
+ * returns the text. Shared by question drafts and the class notes report.
+ */
+export async function runClaude(
+  instructor: Instructor,
+  lessonId: string,
+  prompt: DraftPrompt,
+): Promise<{ ok: true; text: string; stop: string | null } | Fail> {
+  if (!aiConfigured()) return fail("One-click AI is off. No API key is set for this site.");
+  const limit = dailyLimit();
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  // Counted before the call and under a per-instructor lock, so parallel requests cannot slip
+  // past the limit.
+  const run = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${instructor.id}))`;
+    const used = await tx.aiDraftRun.count({ where: { userId: instructor.id, createdAt: { gte: since } } });
+    if (used >= limit) return null;
+    return tx.aiDraftRun.create({
+      data: { userId: instructor.id, lessonId: lessonId },
+      select: { id: true },
+    });
+  });
+  if (!run) {
+    return fail(
+      `You reached the limit of ${limit} one-click AI runs in 24 hours. The copy and paste path still works.`,
+    );
+  }
+
+  let message: Awaited<ReturnType<typeof askClaude>>;
+  try {
+    message = await askClaude(prompt);
+  } catch (error) {
+    // A call that failed outright is not billed, so it does not count toward the limit.
+    // A timeout stays counted: Claude might have done the work.
+    if (!(error instanceof Anthropic.APIConnectionTimeoutError)) {
+      await db.aiDraftRun.delete({ where: { id: run.id } }).catch(() => undefined);
+    }
+    return fail(apiError(error));
+  }
+  await db.aiDraftRun.update({
+    where: { id: run.id },
+    data: { inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens },
+  });
+
+  if (message.stop_reason === "refusal") {
+    return fail("Claude declined this request. Try the copy and paste path.");
+  }
+  const answer = message.content
+    .filter((block) => block.type === "text")
+    .map((block) => block.text)
+    .join("");
+  return { ok: true, text: answer, stop: message.stop_reason };
+}
+
 export async function generateDrafts(
   instructor: Instructor,
   lessonId: string,
@@ -253,51 +308,12 @@ export async function generateDrafts(
   const prompt = buildPrompt(lesson, options);
   if (!prompt.ok) return prompt;
 
-  const limit = dailyLimit();
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  // Counted before the call and under a per-instructor lock, so parallel requests cannot slip
-  // past the limit.
-  const run = await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${instructor.id}))`;
-    const used = await tx.aiDraftRun.count({ where: { userId: instructor.id, createdAt: { gte: since } } });
-    if (used >= limit) return null;
-    return tx.aiDraftRun.create({
-      data: { userId: instructor.id, lessonId: lesson.id },
-      select: { id: true },
-    });
-  });
-  if (!run) {
-    return fail(
-      `You reached the limit of ${limit} one-click drafts in 24 hours. The copy and paste path still works.`,
-    );
-  }
-
-  let message: Awaited<ReturnType<typeof askClaude>>;
-  try {
-    message = await askClaude(prompt.data);
-  } catch (error) {
-    // A call that failed outright is not billed, so it does not count toward the limit.
-    // A timeout stays counted: Claude might have done the work.
-    if (!(error instanceof Anthropic.APIConnectionTimeoutError)) {
-      await db.aiDraftRun.delete({ where: { id: run.id } }).catch(() => undefined);
-    }
-    return fail(apiError(error));
-  }
-  await db.aiDraftRun.update({
-    where: { id: run.id },
-    data: { inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens },
-  });
-
-  if (message.stop_reason === "refusal") {
-    return fail("Claude declined to write questions for this transcript. Try the copy and paste path.");
-  }
-  const answer = message.content
-    .filter((block) => block.type === "text")
-    .map((block) => block.text)
-    .join("");
+  const asked = await runClaude(instructor, lesson.id, prompt.data);
+  if (!asked.ok) return asked;
+  const { text: answer, stop } = asked;
   if (extractJson(answer) === undefined) {
     return fail(
-      message.stop_reason === "max_tokens"
+      stop === "max_tokens"
         ? "The answer was cut off. Ask for fewer questions and try again."
         : "Claude's answer was not in the expected format. Try again, or use the copy and paste path.",
     );
