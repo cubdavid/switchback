@@ -4,6 +4,7 @@ import { announceProgress } from "@/components/player/scorm-bridge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TranscriptPanel } from "./transcript-panel";
 import {
   completeLesson,
   getDiscussion,
@@ -291,6 +292,28 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
     }
   }, []);
 
+  const videoTime = useCallback(async () => {
+    const controller = controllerRef.current;
+    return controller ? controller.getCurrentTime() : null;
+  }, []);
+
+  /** A move asked for from the transcript. It follows the same rules as a drag on the scrubber. */
+  const seekFromTranscript = useCallback(
+    (sec: number): string | null => {
+      const controller = controllerRef.current;
+      const engine = engineRef.current;
+      if (!controller || !engine) return "The video is not ready yet.";
+      if (queueRef.current.length > 0) return "Answer the question in the panel first.";
+      if (!lesson.settings.allowSkipAhead && sec > engine.furthest) {
+        return "Skipping ahead is turned off for this lesson. Pick a line you have already watched.";
+      }
+      settleUntilRef.current = Date.now() + SETTLE_MS;
+      controller.seekTo(sec);
+      return null;
+    },
+    [lesson.settings.allowSkipAhead],
+  );
+
   // Create the player for the current clip.
   const sessionId = session?.attempt.id;
   useEffect(() => {
@@ -564,6 +587,19 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
             {!lesson.settings.allowSkipAhead && " Skipping ahead is turned off."}
           </p>
         )}
+        {session &&
+          clip &&
+          lesson.hasCaptions &&
+          (lesson.settings.showCaptions || lesson.settings.showTranscript) && (
+            <TranscriptPanel
+              slug={lesson.slug}
+              clipPosition={clip.position}
+              showCaptions={lesson.settings.showCaptions}
+              showTranscript={lesson.settings.showTranscript}
+              getTime={videoTime}
+              onSeek={seekFromTranscript}
+            />
+          )}
       </div>
 
       <aside
