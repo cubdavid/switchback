@@ -289,3 +289,62 @@ test("the editor is closed to visitors who are not signed in", async ({ page }) 
   await page.goto("/dashboard/lessons/anything");
   await expect(page).toHaveURL(/\/signin/);
 });
+
+test("the Dashboard button is on every instructor page and on learner pages for the instructor", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page);
+  for (const path of ["/dashboard", "/dashboard/canvas", "/dashboard/lti", "/dashboard/data"]) {
+    await page.goto(path);
+    await expect(page.locator("header:visible").getByTestId("dashboard-button")).toBeVisible();
+  }
+  // A learner page opened by the signed-in instructor has the same way home.
+  for (const path of ["/l/e2e", "/t/e2e-trail", "/privacy"]) {
+    await page.goto(path);
+    await expect(page.locator("header:visible").getByTestId("dashboard-button")).toBeVisible();
+  }
+  await page.goto("/l/e2e");
+  await page.locator("header:visible").getByTestId("dashboard-button").click();
+  await expect(page.getByRole("heading", { name: "Your lessons" })).toBeVisible();
+
+  // A learner never sees it.
+  const context = await browser.newContext();
+  const learner = await context.newPage();
+  await learner.goto("/l/e2e");
+  await expect(learner.getByLabel("Your name")).toBeVisible();
+  await expect(learner.getByTestId("dashboard-button")).toHaveCount(0);
+  await context.close();
+});
+
+test("closing a question with a change the server refuses asks first", async ({ page }) => {
+  await signIn(page);
+  await createLesson(page, `Leave guard ${Date.now()}`);
+  await page.getByLabel("Type", { exact: true }).selectOption("MULTIPLE_CHOICE");
+  await page.getByRole("button", { name: /^Add at / }).click();
+  await page.getByRole("textbox", { name: "Question" }).fill("Which way does water run?");
+  await page.getByRole("textbox", { name: "Choice 1", exact: true }).fill("Downhill");
+  await page.getByRole("textbox", { name: "Choice 2", exact: true }).fill("Uphill");
+  await page.getByRole("radio", { name: "Correct answer: choice 1" }).check();
+  await page.getByRole("button", { name: "Add to lesson" }).click();
+  await expect(page.getByRole("heading", { name: "Edit Multiple Choice" })).toBeVisible();
+
+  // An empty choice does not pass. Done comes before the save timer, and the editor still asks.
+  await page.getByRole("textbox", { name: "Choice 2", exact: true }).fill("");
+  let asked = "";
+  page.once("dialog", (dialog) => {
+    asked = dialog.message();
+    void dialog.dismiss();
+  });
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect.poll(() => asked).toContain("not saved");
+  await expect(page.getByRole("heading", { name: "Edit Multiple Choice" })).toBeVisible();
+  await expect(saveStatus(page)).toHaveAttribute("data-state", "error");
+
+  // Fixing the field saves, and Done closes without a question.
+  await page.getByRole("textbox", { name: "Choice 2", exact: true }).fill("Sideways");
+  await expect(saveStatus(page)).toHaveText("All changes saved");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Edit Multiple Choice" })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: "Which way does water run?" })).toBeVisible();
+});

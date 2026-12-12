@@ -94,12 +94,11 @@ export function QuestionSetEditor({ initial }: { initial: EditorLesson }) {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <Link
-            href={trail ? `/dashboard/trails/${trail.id}` : "/dashboard"}
-            className="text-sm underline underline-offset-4"
-          >
-            {trail ? `Back to the Trail “${trail.title}”` : "Back to your dashboard"}
-          </Link>
+          {trail && (
+            <Link href={`/dashboard/trails/${trail.id}`} className="text-sm underline underline-offset-4">
+              Back to the Trail “{trail.title}”
+            </Link>
+          )}
           <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
           <p className="text-sm text-muted-foreground">
             {KIND_LABEL[trail?.legType ?? ""] ?? "Questions"} · {items.length}{" "}

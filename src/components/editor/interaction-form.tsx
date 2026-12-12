@@ -38,7 +38,8 @@ type Props = {
   autoSave?: (draft: InteractionDraft) => Promise<SaveResult>;
   onSaveState?: (state: SaveState) => void;
   /** The editor calls this before it moves on, so the last change is sent first. */
-  flushRef?: React.RefObject<(() => Promise<void>) | null>;
+  flushRef?: React.RefObject<(() => Promise<boolean>) | null>;
+  registerFlush?: (flush: () => Promise<boolean>) => () => void;
   onRemove: (() => void) | null;
   onCancel: () => void;
   headingRef: React.Ref<HTMLHeadingElement>;
@@ -117,6 +118,7 @@ export function InteractionForm(props: Props) {
     enabled: auto,
     save: (value) => (props.autoSave ? props.autoSave(value) : Promise.resolve({ ok: true })),
     onState: (state) => props.onSaveState?.(state),
+    register: props.registerFlush,
   });
   const { flushRef } = props;
   useEffect(() => {

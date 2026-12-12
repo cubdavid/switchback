@@ -101,6 +101,16 @@ test("instructor screens pass the automated accessibility checks", async ({ page
   test.setTimeout(180_000);
   await signIn(page);
   await scan(page, "dashboard");
+  // Dashboard states: the new lesson panel, a lesson's More menu, a closed folder group.
+  await main(page).getByRole("button", { name: "New lesson", exact: true }).click();
+  await expect(main(page).getByLabel("Lesson title")).toBeVisible();
+  await scan(page, "dashboard new lesson panel");
+  await main(page).getByRole("button", { name: "New lesson", exact: true }).click();
+  await main(page).getByRole("button", { name: "More for E2E AI lesson", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Export to a file" })).toBeVisible();
+  await scan(page, "dashboard lesson menu");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
 
   // Lesson editor: every section, with a question open in Build.
   await page.getByRole("link", { name: "E2E AI lesson", exact: true }).click();
@@ -172,6 +182,64 @@ test("instructor screens pass the automated accessibility checks", async ({ page
   await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
   await scan(page, "trail grades");
   report();
+});
+
+// The dark appearance follows the device. Contrast changes with it, so the main screens get a
+// second scan.
+test.describe("dark appearance", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("main screens pass the automated accessibility checks", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto("/");
+    await scan(page, "dark home");
+    await page.goto("/privacy");
+    await expect(main(page).getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
+    await scan(page, "dark privacy");
+    await page.goto("/l/e2e");
+    await expect(page.getByLabel("Your name")).toBeVisible();
+    await scan(page, "dark lesson join form");
+    await page.getByLabel("Your name").fill("Axe Night");
+    await page.getByLabel("Email").fill("axe.night@example.com");
+    await page.getByRole("button", { name: "Start lesson" }).click();
+    await expect(page.getByTestId("fake-player")).toBeVisible();
+    await page.getByTestId("fake-toggle").click();
+    await expect(page.getByRole("heading", { name: "Poll", exact: true })).toBeFocused();
+    await scan(page, "dark lesson question open");
+    await page.goto("/t/e2e-trail");
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await scan(page, "dark trail");
+
+    await signIn(page);
+    await scan(page, "dark dashboard");
+    await main(page).getByRole("button", { name: "More for E2E AI lesson", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Export to a file" })).toBeVisible();
+    await scan(page, "dark dashboard lesson menu");
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "E2E AI lesson", exact: true }).click();
+    await expect(page.getByTestId("fake-player")).toBeVisible();
+    await scan(page, "dark editor build");
+    for (const section of ["AI drafts", "Class notes", "Settings", "Share"]) {
+      await page.getByRole("button", { name: section, exact: true }).click();
+      await scan(page, `dark editor ${section}`);
+    }
+    await page.goto("/dashboard");
+    await page.getByRole("link", { name: "E2E grades lesson", exact: true }).click();
+    await page.goto(`${page.url()}/grades`);
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await scan(page, "dark lesson grades");
+    for (const path of ["/dashboard/canvas", "/dashboard/lti", "/dashboard/data"]) {
+      await page.goto(path);
+      await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+      await scan(page, `dark ${path}`);
+    }
+    await page.goto("/dashboard");
+    await page.locator('main:visible a[href^="/dashboard/trails/"]').first().click();
+    await expect(page).toHaveURL(/\/dashboard\/trails\/[^/]+$/);
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await scan(page, "dark trail editor");
+    report();
+  });
 });
 
 // WCAG 1.4.10 Reflow: at 320 CSS pixels wide (a phone, or a desktop at 400% zoom) no screen

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
   copyLesson,
   createFolder,
@@ -27,7 +27,14 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
-import { CLOSED_KEY, LOOSE, parseClosed, toggleAll, toggleClosed } from "@/lib/dashboard/folders";
+import {
+  CLOSED_KEY,
+  LOOSE,
+  parseClosed,
+  pruneClosed,
+  toggleAll,
+  toggleClosed,
+} from "@/lib/dashboard/folders";
 import type { DashboardData, DashboardLesson } from "@/lib/editor/types";
 import { thenFocusMain } from "@/lib/focus";
 import { MAX_LESSON_FILE_BYTES } from "@/lib/lesson/transfer";
@@ -176,6 +183,13 @@ export function DashboardView({ data }: { data: DashboardData }) {
   const loose = data.lessons.filter((l) => !l.folderId);
   const groupIds = [...data.folders.map((f) => f.id), LOOSE];
   const allClosed = groupIds.every((id) => closed.includes(id));
+  // Forget folders that no longer exist.
+  const groupKey = groupIds.join(",");
+  useEffect(() => {
+    const now = parseClosed(readClosed());
+    const kept = pruneClosed(now, groupKey.split(","));
+    if (kept.length !== now.length) writeClosed(kept);
+  }, [groupKey]);
   const onDropLesson = (lessonId: string, folderId: string | null) => {
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (lesson) move(lesson, folderId);
@@ -394,6 +408,18 @@ function Group({
   const { pending, run, dragging } = shared;
   const [renaming, setRenaming] = useState(false);
   const [over, setOver] = useState(false);
+  const menuId = `folder-menu-${id}`;
+  const renameRef = useRef<HTMLInputElement>(null);
+  // The menu hands focus back to its button as it closes. The name field takes it after that.
+  useEffect(() => {
+    if (!renaming) return;
+    const timer = window.setTimeout(() => renameRef.current?.select(), 60);
+    return () => window.clearTimeout(timer);
+  }, [renaming]);
+  const endRename = () => {
+    setRenaming(false);
+    window.setTimeout(() => document.getElementById(menuId)?.focus(), 0);
+  };
   const headingId = `folder-${id}`;
   const bodyId = `folder-body-${id}`;
   const folderId = folder?.id ?? null;
@@ -448,6 +474,7 @@ function Group({
           <Menu>
             <MenuTrigger
               className={buttonVariants({ variant: "ghost", size: "icon" })}
+              id={menuId}
               aria-label={`Folder options for ${folder.name}`}
             >
               <Dots />
@@ -485,7 +512,7 @@ function Group({
             const next = String(new FormData(event.currentTarget).get("name") ?? "");
             run(async () => {
               const result = await renameFolder(folder.id, next);
-              if (result.ok) setRenaming(false);
+              if (result.ok) endRename();
               return result;
             }, "Folder renamed.");
           }}
@@ -499,13 +526,13 @@ function Group({
               required
               maxLength={80}
               className="w-64"
-              autoFocus
+              ref={renameRef}
             />
           </div>
           <Button type="submit" disabled={pending}>
             Save name
           </Button>
-          <Button type="button" variant="ghost" onClick={() => setRenaming(false)}>
+          <Button type="button" variant="ghost" onClick={endRename}>
             Cancel
           </Button>
         </form>

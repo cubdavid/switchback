@@ -116,9 +116,6 @@ export function TrailEditor({
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <Link href="/dashboard" className="text-sm underline underline-offset-4">
-            Back to your dashboard
-          </Link>
           <h1 className="text-2xl font-semibold tracking-tight">{trail.title}</h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant={published ? "default" : "secondary"}>{published ? "Published" : "Draft"}</Badge>

@@ -114,3 +114,7 @@ See `prisma/schema.prisma`. Summary:
 | 2026-12-12 | "Not you?" is hidden for learners who arrive from an LMS. The transcript stays readable ahead | Owner choice |
 | 2026-12-12 | Rate limits live in a Postgres table with hashed keys and fail open | Free tier. No extra service. A limit never takes the site down |
 | 2026-12-12 | LMS learners get a 24 hour sign-in. Share-link learners keep 180 days | The LMS signs a student in again on every click, so a long token is only risk |
+| 2026-12-12 | Lesson editor saves by itself with a status line. No Save button | Owner choice. A question added for the first time still needs "Add to lesson" |
+| 2026-12-12 | Lesson files hold content only: no learners, no scores, no IDs | Owner choice. A file is safe to hand to a colleague |
+| 2026-12-12 | Redesign keeps the Alpenglow blue and yellow. Dark appearance follows the device | Owner choice. Blue is for actions, yellow marks the current place |
+| 2026-12-12 | Folder open and closed state is kept in the browser, not the database | No migration. The state is a view preference, not course data |

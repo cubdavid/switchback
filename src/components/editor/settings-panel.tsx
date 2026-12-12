@@ -51,6 +51,7 @@ type Props = {
   /** Settings save themselves a moment after each change. */
   autoSave: (input: SettingsInput) => Promise<SaveResult>;
   onSaveState: (state: SaveState) => void;
+  registerFlush?: (flush: () => Promise<boolean>) => () => void;
 };
 
 export type SettingsInput = {
@@ -61,7 +62,7 @@ export type SettingsInput = {
   settings: LessonSettings;
 };
 
-export function SettingsPanel({ lesson, autoSave, onSaveState }: Props) {
+export function SettingsPanel({ lesson, autoSave, onSaveState, registerFlush }: Props) {
   const id = useId();
   const [title, setTitle] = useState(lesson.title);
   const [description, setDescription] = useState(lesson.description);
@@ -78,7 +79,7 @@ export function SettingsPanel({ lesson, autoSave, onSaveState }: Props) {
       dueAt: date && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
       settings,
     },
-    { enabled: true, save: autoSave, onState: onSaveState },
+    { enabled: true, save: autoSave, onState: onSaveState, register: registerFlush },
   );
 
   return (

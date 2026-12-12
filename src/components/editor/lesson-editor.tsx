@@ -53,6 +53,8 @@ type Section = (typeof SECTIONS)[number]["key"];
 const selectClass =
   "h-9 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const UNSAVED = "You have unsaved changes to this interaction. Discard them?";
+const NOT_SAVED =
+  "Your last change has a problem and is not saved. The reason is under the lesson title. Leave and drop that change?";
 
 type Props = {
   initial: EditorLesson;
@@ -88,7 +90,13 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
   useEffect(() => {
     unsavedRef.current = hasUnsaved(Object.values(saves));
   });
-  const flushFormRef = useRef<(() => Promise<void>) | null>(null);
+  const flushFormRef = useRef<(() => Promise<boolean>) | null>(null);
+  /** Every open form that saves itself. The editor flushes them all before it moves on. */
+  const flushers = useRef(new Set<() => Promise<boolean>>());
+  const registerFlush = useCallback((flush: () => Promise<boolean>) => {
+    flushers.current.add(flush);
+    return () => void flushers.current.delete(flush);
+  }, []);
   const removedRef = useRef(new Set<string>());
   const track = (part: keyof typeof saves) => (state: SaveState) =>
     setSaves((old) =>
@@ -139,7 +147,16 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
     });
   };
 
-  const canLeave = () => !dirtyRef.current || window.confirm(UNSAVED);
+  /**
+   * Asked before the editor closes a form or changes what is on screen. A new question that was
+   * never added needs a yes. Changes still waiting are saved first, and a change the server
+   * refuses needs a yes before it is dropped.
+   */
+  const canLeave = async (): Promise<boolean> => {
+    if (dirtyRef.current) return window.confirm(UNSAVED);
+    const saved = await Promise.all([...flushers.current].map((flush) => flush()));
+    return saved.every(Boolean) || window.confirm(NOT_SAVED);
+  };
   const open = (draft: InteractionDraft | null) => {
     dirtyRef.current = false;
     setFormError(null);
@@ -229,16 +246,16 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
     setCurrentTime(seconds);
   };
 
-  function select(id: string) {
+  async function select(id: string) {
     const found = lesson.interactions.find((i) => i.id === id);
-    if (!found || (editing?.draft.id !== id && !canLeave())) return;
+    if (!found || (editing?.draft.id !== id && !(await canLeave()))) return;
     if (editing?.draft.id !== id) open(found);
     videoRef.current?.pause();
     seek(found.timeSec);
   }
 
-  function move(id: string, seconds: number) {
-    if (editing?.draft.id === id && !canLeave()) return;
+  async function move(id: string, seconds: number) {
+    if (editing?.draft.id === id && !(await canLeave())) return;
     const reopen = editing?.draft.id === id;
     run(
       async () => {
@@ -253,8 +270,8 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
     );
   }
 
-  function add() {
-    if (!clip || !canLeave()) return;
+  async function add() {
+    if (!clip || !(await canLeave())) return;
     videoRef.current?.pause();
     const end = clip.endSec ?? duration ?? Number.POSITIVE_INFINITY;
     const at = Math.min(end, Math.max(clip.startSec, Math.round(timeRef.current * 10) / 10));
@@ -262,14 +279,14 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
     dirtyRef.current = true;
   }
 
-  function changeSection(next: Section) {
-    if (next === section || !canLeave()) return;
+  async function changeSection(next: Section) {
+    if (next === section || !(await canLeave())) return;
     open(null);
     setSection(next);
   }
 
-  function changeClip(id: string) {
-    if (id === clipId || !canLeave()) return;
+  async function changeClip(id: string) {
+    if (id === clipId || !(await canLeave())) return;
     open(null);
     setClipId(id);
   }
@@ -285,9 +302,6 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <Link href="/dashboard" className="text-sm underline underline-offset-4">
-            Back to your lessons
-          </Link>
           <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
           <p
             role="status"
@@ -329,11 +343,10 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
             type="button"
             variant="outline"
             disabled={pending}
-            onClick={() => {
-              if (!canLeave()) return;
+            onClick={async () => {
+              if (!(await canLeave())) return;
               dirtyRef.current = false;
               startTransition(async () => {
-                await flushFormRef.current?.();
                 const result = await previewLesson(lesson.id);
                 if (result && !result.ok) setError(result.error);
               });
@@ -382,6 +395,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
 
       {section === "settings" && (
         <SettingsPanel
+          registerFlush={registerFlush}
           lesson={lesson}
           busy={pending}
           autoSave={(input) => quiet(() => saveLesson(lesson.id, input))}
@@ -465,8 +479,8 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                   size="sm"
                   variant="outline"
                   disabled={pending || clipIndex === 0}
-                  onClick={() => {
-                    if (!canLeave()) return;
+                  onClick={async () => {
+                    if (!(await canLeave())) return;
                     open(null);
                     run(() => moveClip(lesson.id, clip.id, -1), `${partName(clipIndex)} moved earlier.`);
                   }}
@@ -478,8 +492,8 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                   size="sm"
                   variant="outline"
                   disabled={pending || clipIndex === lesson.clips.length - 1}
-                  onClick={() => {
-                    if (!canLeave()) return;
+                  onClick={async () => {
+                    if (!(await canLeave())) return;
                     open(null);
                     run(() => moveClip(lesson.id, clip.id, 1), `${partName(clipIndex)} moved later.`);
                   }}
@@ -491,8 +505,8 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                   size="sm"
                   variant="outline"
                   disabled={pending}
-                  onClick={() => {
-                    if (!canLeave()) return;
+                  onClick={async () => {
+                    if (!(await canLeave())) return;
                     if (
                       !window.confirm(`Remove ${partName(clipIndex)} and its interactions from the lesson?`)
                     )
@@ -512,9 +526,9 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
             <form
               className="flex flex-wrap items-end gap-2"
               noValidate
-              onSubmit={(event) => {
+              onSubmit={async (event) => {
                 event.preventDefault();
-                if (!canLeave()) return;
+                if (!(await canLeave())) return;
                 run(
                   () => addClip(lesson.id, newVideo),
                   "Video part added.",
@@ -626,8 +640,9 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                     }}
                     onSaveState={track("interaction")}
                     flushRef={flushFormRef}
-                    onCancel={() => {
-                      if (!canLeave()) return;
+                    registerFlush={registerFlush}
+                    onCancel={async () => {
+                      if (!(await canLeave())) return;
                       open(null);
                       addRef.current?.focus();
                     }}
@@ -660,7 +675,11 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                                 open(null);
                                 addRef.current?.focus();
                               },
-                              setFormError,
+                              (message) => {
+                                // Still there: let its changes save again.
+                                removedRef.current.delete(id);
+                                setFormError(message);
+                              },
                             );
                           }
                         : null
@@ -695,6 +714,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
               />
               <ClipPanel
                 key={clip.id}
+                registerFlush={registerFlush}
                 clip={clip}
                 duration={duration}
                 busy={pending}

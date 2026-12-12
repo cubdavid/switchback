@@ -19,6 +19,7 @@ type Props = {
   /** Trim, skips and the name save themselves a moment after each change. */
   autoSave: (input: ClipInput) => Promise<SaveResult>;
   onSaveState: (state: SaveState) => void;
+  registerFlush?: (flush: () => Promise<boolean>) => () => void;
   onAddCaptions: (input: { text: string; label: string; language: string }) => void;
   onRemoveCaptions: (trackId: string) => void;
   onError: (message: string) => void;
@@ -67,6 +68,7 @@ export function ClipPanel(props: Props) {
       enabled: true,
       save: (value) => props.autoSave({ ...value, durationSec: durationRef.current }),
       onState: props.onSaveState,
+      register: props.registerFlush,
     },
   );
 

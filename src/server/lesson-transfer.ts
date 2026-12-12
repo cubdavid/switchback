@@ -9,7 +9,10 @@ import {
   validateInteraction,
 } from "@/lib/editor/validate";
 import { feedbackSchema, jumpSchema } from "@/lib/interactions/schema";
-import { parseLessonSettings } from "@/lib/lesson/settings";
+import { cleanText, cuesSchema } from "@/lib/captions";
+import { clipInputSchema } from "@/lib/editor/validate";
+import { configSchemas } from "@/lib/interactions/schema";
+import { lessonSettingsSchema, parseLessonSettings } from "@/lib/lesson/settings";
 import { buildLessonFile, type LessonFile, parseLessonFile } from "@/lib/lesson/transfer";
 import { parseVideoUrl, type VideoRef, videoWatchUrl } from "@/lib/video-url";
 import type { Instructor } from "@/server/editor";
@@ -32,6 +35,14 @@ export async function exportLesson(
     },
   });
   if (!lesson) return fail("That lesson no longer exists.");
+  // Stored JSON is checked on the way out too, so a file this app writes is a file it reads.
+  for (const [n, i] of lesson.interactions.entries()) {
+    if (!configSchemas[i.type].safeParse(i.config ?? {}).success) {
+      return fail(
+        `Question ${n + 1} has stored data that does not pass the check. Open it in the editor, save it and export again.`,
+      );
+    }
+  }
   const file = buildLessonFile(
     {
       title: lesson.title,
@@ -45,13 +56,11 @@ export async function exportLesson(
         durationSec: clip.durationSec,
         startSec: clip.startSec,
         endSec: clip.endSec,
-        skipSegments: Array.isArray(clip.skipSegments)
-          ? (clip.skipSegments as { startSec: number; endSec: number }[])
-          : [],
+        skipSegments: clipInputSchema.shape.skipSegments.catch([]).parse(clip.skipSegments),
         captions: clip.captionTracks.map((track) => ({
           language: track.language,
           label: track.label,
-          cues: Array.isArray(track.cues) ? (track.cues as never) : [],
+          cues: cuesSchema.catch([]).parse(track.cues),
         })),
       })),
       interactions: lesson.interactions.map((i) => ({
@@ -95,7 +104,12 @@ export async function importLesson(
     const checked = validateClip(clip);
     if (!checked.ok) return fail(`Video ${position + 1} in the file: ${checked.error}`);
     // The row ID does not exist yet. Questions find their clip through this stand-in.
-    clips.push({ ...checked.data, ...video, key: `clip-${position}`, position, captions: clip.captions });
+    // Caption text gets the same cleaning as an uploaded caption file.
+    const captions = clip.captions.map((track) => ({
+      ...track,
+      cues: track.cues.map((cue) => ({ ...cue, text: cleanText(cue.text).slice(0, 2000) })),
+    }));
+    clips.push({ ...checked.data, ...video, key: `clip-${position}`, position, captions });
   }
   const bounds = clips.map((clip) => ({
     id: clip.key,
@@ -116,6 +130,10 @@ export async function importLesson(
     interactions.push({ ...checked.data, clip });
   }
 
+  const settings = lessonSettingsSchema.safeParse(source.settings ?? {});
+  if (!settings.success)
+    return fail("The settings in this file do not pass the check. Export the lesson again.");
+
   const title = source.title.slice(0, 200);
   const id = await db.$transaction(async (tx) => {
     const lesson = await tx.lesson.create({
@@ -123,7 +141,7 @@ export async function importLesson(
         ownerId: instructor.id,
         title,
         description: source.description.trim() || null,
-        settings: parseLessonSettings(source.settings),
+        settings: settings.data,
         shareSlug: randomBytes(6).toString("base64url"),
       },
       select: { id: true },

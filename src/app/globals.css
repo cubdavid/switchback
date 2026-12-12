@@ -129,6 +129,7 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "ss01", "cv11";
+    accent-color: var(--primary);
     text-rendering: optimizeLegibility;
   }
   h1,

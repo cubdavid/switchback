@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-11, end of Stage 7.
+Last updated: 2026-12-12, redesign and dashboard changes.
 
 ## Done
 
@@ -587,9 +587,61 @@ Not fixed, by choice:
 Production: not deployed. Merging to `main` runs the `hardening` migration (one new table, one new
 column, additive) on the production database.
 
+### Redesign and dashboard changes (owner request, 2026-12-12)
+
+Built:
+
+- New look on every screen with the Alpenglow colors. Blue marks things to press. Yellow marks
+  where you are. Tokens live in `src/app/globals.css`. Dark appearance follows the device
+  (`prefers-color-scheme`). No switch in the app.
+- One top bar on every instructor page (`InstructorHeader`) with a Dashboard button in the same
+  spot. A signed-in instructor gets the same button on learner and public pages (previews, copy
+  links). Learners never see it.
+- Dashboard: folders open and close like accordions (the choice is kept in the browser), lessons
+  drag onto a folder, and each lesson has a More menu (Preview, Copy, Export, Move to, Remove).
+  "Move to" in the menu is the keyboard and phone path for drag and drop.
+- Lesson export and import. Export downloads `<title>.switchback.json` with video links, trims,
+  skips, captions, questions, answers, feedback, jumps and settings. No learners, no scores, no
+  row IDs. Import checks the file the same way the editor checks typed input and makes a draft.
+  Limits: 4 MB a file, 60 imports an hour.
+- Auto-save in the lesson editor. Trim, skips, settings and an open question save 1.2 seconds
+  after the last change. A status line under the title reads "All changes saved", "Unsaved
+  changes", "Saving…" or "Not saved" with the reason. Leaving the page with unsaved work asks
+  first. New questions still use "Add to lesson". Trail question sets still use "Save changes".
+- Design review with the apple-design skill: two passes on screenshots in light and dark. Fixes
+  applied: duplicate "Back to" links removed, Trails list matches the lesson list, native
+  controls take the brand color.
+
+Checks: lint, typecheck, 258 unit tests, build, 59 end-to-end tests. Axe now scans the dashboard
+with the new lesson panel and a More menu open, and 17 screens in the dark appearance.
+
+Fresh-eyes review (subagent): 16 findings. Fixed: a failed remove that switched saving off, a
+closed form dropping a change the server refused (the editor now saves first and asks before it
+drops anything), a late save from one question overwriting the status of the next, two saves at
+once, no retry after a network drop, the import origin check (crash on a bad header, wrong host
+behind a proxy), a bad settings value in a file causing a server error, the size check trusting
+a header, export reading stored JSON without its schema, imported captions skipping the caption
+cleaner, focus lost after a folder rename, closed-folder state kept for deleted folders.
+
+Not fixed, by choice:
+
+- Lesson export has no rate limit. The gradebook CSV and SCORM downloads have none either. One
+  lesson is not a bulk export.
+- The home page and `/privacy` now wait on a session lookup for the Dashboard button, so they are
+  no longer fully static.
+- Trail question sets and the Trail editor still save with a button.
+
+Not proven:
+
+- Drag and drop with a finger. HTML drag does not start on most touch screens. Use More, Move to.
+- Dark appearance in Safari and inside the Canvas frame.
+- The design review cites judgment, not Apple's pages (the skill's reference files were not on
+  this machine).
+
 ## Next
 
-Owner: work through `LAUNCH.md`. Then Stage 12, optional extras, only when asked.
+Owner: click through the checklist, then approve the merge. Then `LAUNCH.md`. Stage 12 only when
+asked.
 
 ## How to run
 

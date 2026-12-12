@@ -338,7 +338,7 @@ const CueList = memo(function CueList({ cues, hits, query, currentIndex, onJump 
               <span>
                 {highlight(cue.text, query).map((part, n) =>
                   part.hit ? (
-                    <mark key={n} className="rounded-sm bg-[#fab24d] px-0.5 text-black">
+                    <mark key={n} className="rounded-sm bg-accent px-0.5 text-accent-foreground">
                       {part.text}
                     </mark>
                   ) : (

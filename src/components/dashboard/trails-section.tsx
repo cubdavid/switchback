@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { createTrail, previewTrail, removeTrail } from "@/app/dashboard/trail-actions";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { DashboardTrail } from "@/lib/trail/types";
@@ -28,7 +28,7 @@ export function TrailsSection({ trails }: { trails: DashboardTrail[] }) {
   };
 
   return (
-    <section aria-labelledby="trails-heading" className="flex flex-col gap-4 border-t pt-8">
+    <section aria-labelledby="trails-heading" className="flex flex-col gap-4 pt-6">
       <div role="status" aria-live="polite" className="sr-only">
         {notice}
       </div>
@@ -71,20 +71,20 @@ export function TrailsSection({ trails }: { trails: DashboardTrail[] }) {
                     ` · ${trail.learnerCount} ${trail.learnerCount === 1 ? "learner" : "learners"}`}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1">
                 <Badge variant={trail.status === "PUBLISHED" ? "default" : "secondary"}>
                   {trail.status === "PUBLISHED" ? "Published" : "Draft"}
                 </Badge>
                 <Link
                   href={`/dashboard/trails/${trail.id}`}
-                  className="text-sm font-medium text-primary underline underline-offset-4"
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
                   aria-label={`Edit Trail ${trail.title}`}
                 >
                   Edit
                 </Link>
                 <Link
                   href={`/dashboard/trails/${trail.id}/grades`}
-                  className="text-sm font-medium text-primary underline underline-offset-4"
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
                   aria-label={`Grades for Trail ${trail.title}`}
                 >
                   Grades

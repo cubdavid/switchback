@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { currentInstructor } from "@/auth";
 import { Logo } from "@/components/logo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { signOutAction } from "@/app/signin/actions";
@@ -13,9 +15,14 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
   return (
     <header className={bar}>
       <div className={inner}>
-        <Link href="/" aria-label="Switchback home" className="rounded-sm">
-          <Logo />
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/" aria-label="Switchback home" className="rounded-sm">
+            <Logo />
+          </Link>
+          <Suspense fallback={null}>
+            <InstructorWayHome />
+          </Suspense>
+        </div>
         {children && (
           <nav aria-label="Account" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {children}
@@ -23,6 +30,36 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
         )}
       </div>
     </header>
+  );
+}
+
+const homeIcon = (
+  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-3.5">
+    <path
+      d="M2.5 7.2 8 2.5l5.5 4.7V13a.5.5 0 0 1-.5.5H9.75V10h-3.5v3.5H3a.5.5 0 0 1-.5-.5V7.2Z"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/**
+ * On learner and public pages a signed-in instructor (a preview, a copy link) gets the same
+ * Dashboard button. Learners never see it. Inside an LMS frame the session cookie is not sent,
+ * so it stays hidden there too.
+ */
+async function InstructorWayHome() {
+  if (!(await currentInstructor())) return null;
+  return (
+    <Link
+      href="/dashboard"
+      data-testid="dashboard-button"
+      className={buttonVariants({ variant: "default", size: "sm" })}
+    >
+      {homeIcon}
+      Dashboard
+    </Link>
   );
 }
 
@@ -53,14 +90,7 @@ export function InstructorHeader({ place = "other" }: { place?: InstructorPlace 
               size: "sm",
             })}
           >
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-3.5">
-              <path
-                d="M2.5 7.2 8 2.5l5.5 4.7V13a.5.5 0 0 1-.5.5H9.75V10h-3.5v3.5H3a.5.5 0 0 1-.5-.5V7.2Z"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinejoin="round"
-              />
-            </svg>
+            {homeIcon}
             Dashboard
           </Link>
         </div>

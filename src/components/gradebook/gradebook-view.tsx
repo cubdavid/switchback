@@ -87,12 +87,14 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <Link
-            href={book.trail ? `/dashboard/trails/${book.trail.id}/grades` : "/dashboard"}
-            className="text-sm underline underline-offset-4"
-          >
-            {book.trail ? `Back to grades for the Trail “${book.trail.title}”` : "Back to your lessons"}
-          </Link>
+          {book.trail && (
+            <Link
+              href={`/dashboard/trails/${book.trail.id}/grades`}
+              className="text-sm underline underline-offset-4"
+            >
+              Back to grades for the Trail “{book.trail.title}”
+            </Link>
+          )}
           <h1 className="text-2xl font-semibold tracking-tight">Grades: {book.title}</h1>
           <p className="text-sm text-muted-foreground">
             {book.learners.length} {book.learners.length === 1 ? "learner" : "learners"} · {finished.length}{" "}
