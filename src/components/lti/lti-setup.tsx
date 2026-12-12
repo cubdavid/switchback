@@ -3,7 +3,12 @@
 import { thenFocusMain } from "@/lib/focus";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { addLtiPlatform, removeLtiPlatform, saveLmsEmail } from "@/app/dashboard/lti-actions";
+import {
+  addLtiPlatform,
+  removeLtiPlatform,
+  setLtiPlatformActive,
+  saveLmsEmail,
+} from "@/app/dashboard/lti-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -122,7 +127,10 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm"
               >
                 <div className="flex flex-col gap-0.5">
-                  <span className="font-medium">{platform.name}</span>
+                  <span className="font-medium">
+                    {platform.name}
+                    {!platform.active && " (turned off)"}
+                  </span>
                   <span className="text-muted-foreground">
                     {platform.issuer.replace(/^https?:\/\//, "")}, client ID {platform.clientId}
                   </span>
@@ -131,24 +139,44 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
                     {platform.learners} {platform.learners === 1 ? "person" : "people"}
                   </span>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={pending}
-                  aria-label={`Remove ${platform.name}`}
-                  onClick={() => {
-                    if (!window.confirm(`Remove ${platform.name}? Launches from this LMS stop working.`))
-                      return;
-                    run(
-                      "lms",
-                      thenFocusMain(() => removeLtiPlatform(platform.id)),
-                      `${platform.name} is removed.`,
-                    );
-                  }}
-                >
-                  Remove
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    aria-label={`${platform.active ? "Turn off" : "Turn on"} ${platform.name}`}
+                    onClick={() =>
+                      run(
+                        "lms",
+                        () => setLtiPlatformActive(platform.id, !platform.active),
+                        platform.active
+                          ? `${platform.name} is turned off. Launches and score sync stop. Nothing is deleted.`
+                          : `${platform.name} is turned on.`,
+                      )
+                    }
+                  >
+                    {platform.active ? "Turn off" : "Turn on"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    aria-label={`Remove ${platform.name}`}
+                    onClick={() => {
+                      if (!window.confirm(`Remove ${platform.name}? Launches from this LMS stop working.`))
+                        return;
+                      run(
+                        "lms",
+                        thenFocusMain(() => removeLtiPlatform(platform.id)),
+                        `${platform.name} is removed.`,
+                      );
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>

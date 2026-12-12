@@ -12,7 +12,16 @@ import { isAllowedInstructor } from "@/lib/instructors";
 
 export const googleEnabled = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
-const providers: Provider[] = [
+/**
+ * Magic links need a mail server in production. Without one the email form is hidden and
+ * instructors sign in with Google. Local development prints the link, and tests write it to a file.
+ */
+export const emailEnabled =
+  Boolean(process.env.EMAIL_SERVER) ||
+  process.env.NODE_ENV !== "production" ||
+  (process.env.E2E_TEST_HOOKS === "1" && !process.env.VERCEL);
+
+const emailProvider: Provider[] = [
   Nodemailer({
     server: process.env.EMAIL_SERVER || "smtp://localhost:1025",
     from: process.env.EMAIL_FROM,
@@ -42,6 +51,9 @@ const providers: Provider[] = [
     },
   }),
 ];
+
+// With email off the provider is not registered at all, so no path sends a link.
+const providers: Provider[] = emailEnabled ? emailProvider : [];
 
 // Linking by email is safe here: every sign-in passes the allowlist and Google must
 // report the email as verified (see the signIn callback).

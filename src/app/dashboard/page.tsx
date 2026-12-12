@@ -38,6 +38,9 @@ export default function DashboardPage() {
         <Link href="/dashboard/lti" className="font-medium underline underline-offset-4">
           LTI connection
         </Link>
+        <Link href="/dashboard/data" className="font-medium underline underline-offset-4">
+          Data and backup
+        </Link>
         <form action={signOutAction}>
           <Button type="submit" variant="outline" size="sm">
             Sign out

@@ -25,7 +25,16 @@ async function leave() {
 }
 
 /** Name and email form for a new learner, or a start button for one who is already known. */
-export function TrailJoin({ slug, learnerName }: { slug: string; learnerName: string | null }) {
+export function TrailJoin({
+  slug,
+  learnerName,
+  fromLms = false,
+}: {
+  slug: string;
+  learnerName: string | null;
+  /** The LMS verified who this is. "Start as someone else" is not offered. */
+  fromLms?: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -61,9 +70,11 @@ export function TrailJoin({ slug, learnerName }: { slug: string; learnerName: st
         >
           {pending ? "Starting…" : "Start the Trail"}
         </Button>
-        <p className="text-sm text-muted-foreground">
-          <NotYou name={learnerName} />
-        </p>
+        {!fromLms && (
+          <p className="text-sm text-muted-foreground">
+            <NotYou name={learnerName} />
+          </p>
+        )}
       </section>
     );
   }
@@ -114,7 +125,10 @@ export function TrailJoin({ slug, learnerName }: { slug: string; learnerName: st
             aria-describedby="learner-email-help"
           />
           <p id="learner-email-help" className="text-sm text-muted-foreground">
-            Your instructor uses your name and email to match your answers and score to you.
+            Your instructor uses your name and email to match your answers and score to you.{" "}
+            <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-4">
+              Privacy (opens in a new tab)
+            </a>
           </p>
         </div>
         {error && (

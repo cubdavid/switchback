@@ -79,7 +79,11 @@ async function Trail({ params, searchParams }: { params: Promise<{ slug: string 
             {summary.maxScore > 0 && ` · ${summary.maxScore} points`}
             {view.inOrder && " · sections open in order"}
           </p>
-          <TrailJoin slug={trail.shareSlug} learnerName={learner?.name ?? null} />
+          <TrailJoin
+            slug={trail.shareSlug}
+            learnerName={learner?.name ?? null}
+            fromLms={Boolean(learner?.ltiUserId)}
+          />
         </>
       ) : (
         <>
@@ -175,7 +179,7 @@ async function Trail({ params, searchParams }: { params: Promise<{ slug: string 
           )}
 
           <p className="text-sm text-muted-foreground">
-            Signed in as {learner.name}. <NotYou name={learner.name} />
+            Signed in as {learner.name}. {!learner.ltiUserId && <NotYou name={learner.name} />}
           </p>
         </>
       )}

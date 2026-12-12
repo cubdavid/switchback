@@ -155,6 +155,8 @@ test.describe.serial("LTI 1.3", () => {
     await launch(page, { role: "student", sub: "stu-1", name: "Sky Student", email: "sky@lms.test", target });
     await expect(page.getByRole("heading", { level: 1, name: "E2E LTI lesson" })).toBeVisible();
     await expect(page.getByLabel("Email")).toHaveCount(0);
+    // The LMS said who this is, so the page offers no way to start as someone else.
+    await expect(page.getByText(/Start as someone else/)).toHaveCount(0);
     await expect(page.getByText("Sky Student").first()).toBeVisible();
     // The sign-in token left the address and sits in the tab for browsers that block cookies.
     expect(new URL(page.url()).hash).toBe("");
@@ -268,5 +270,24 @@ test.describe.serial("LTI 1.3", () => {
     await main(page).getByRole("button", { name: "Send scores to the LMS now" }).click();
     await expect(page.getByTestId("lti-sync-result")).toContainText("Sent 0. Already up to date: 1.");
     expect((await lmsState(page)).scores).toHaveLength(2);
+  });
+
+  test("an LMS that is turned off launches nothing, and turns back on", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/dashboard/lti");
+    const row = page.getByTestId("lti-platform").filter({ hasText: "E2E LMS" });
+    await row.getByRole("button", { name: "Turn off E2E LMS" }).click();
+    await expect(page.getByTestId("lti-notice-lms")).toContainText("E2E LMS is turned off.");
+    await expect(row).toContainText("(turned off)");
+
+    await launch(page, { role: "student", sub: "stu-1", name: "Sky Student", email: "sky@lms.test", target });
+    await expect(page.getByText(/turned off in Switchback/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "E2E LTI lesson" })).toHaveCount(0);
+
+    await page.goto("/dashboard/lti");
+    await row.getByRole("button", { name: "Turn on E2E LMS" }).click();
+    await expect(page.getByTestId("lti-notice-lms")).toContainText("E2E LMS is turned on.");
+    await launch(page, { role: "student", sub: "stu-1", name: "Sky Student", email: "sky@lms.test", target });
+    await expect(page.getByRole("heading", { level: 1, name: "E2E LTI lesson" })).toBeVisible();
   });
 });

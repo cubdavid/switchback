@@ -70,6 +70,12 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   points for every score total. `src/app/l/[slug]/note-actions.ts` and
   `src/app/dashboard/note-actions.ts`: the server actions.
   `src/components/player/notes-panel.tsx` and `src/components/editor/notes-admin.tsx`: the UI.
+- `src/lib/rate-limit.ts`: rate limit rules (tested). `src/server/rate-limit.ts`: the counter
+  (table `RateLimit`, hashed keys, fails open). `src/server/backup.ts` and `/dashboard/backup`:
+  the instructor's backup file. `src/server/learners.ts`, `src/app/dashboard/data-actions.ts`,
+  `src/components/data/` and `/dashboard/data`: learner record search and deletion.
+  `/privacy`: the public privacy notice. `LAUNCH.md`: the owner's launch checklist.
+  `.github/workflows/keep-alive.yml`: daily call to `/api/health`.
 - `src/lib/player/transcript.ts`: caption line and transcript logic (tested).
   `src/components/player/transcript-panel.tsx`: the UI, under the video.
 - `e2e/a11y.spec.ts`: axe on every screen plus a 320 pixel reflow check. Add each new screen to it.
@@ -117,6 +123,18 @@ Data and safety
   learner writing goes to Claude: note text only, after `scrub` removes names, emails and
   mentions. Never store the report. Every place that totals a lesson score adds the participation
   points from `src/server/notes-score.ts`.
+- Rate limits: every public write that needs no sign-in (join forms, SCORM entry, sign-in, LTI
+  login) and every bulk export goes through `hit` in `src/server/rate-limit.ts`. Keys are hashed.
+  Never store a raw address or email in `RateLimit`.
+- The backup file never holds secrets (tokens, keys, sessions, copy links) and only the signed-in
+  instructor's own data. Learner deletion removes only work on the instructor's own lessons and
+  Trails, and the `Learner` row only when no other instructor holds work from that learner.
+- Keep `/privacy` true. Change the page in the same commit as any change to what is stored about
+  learners or who sees it.
+- Addresses an instructor types for an LMS must pass `isPublicHost` (`src/lib/lti/lti.ts`) before
+  the server fetches them. An LMS that is turned off (`LtiPlatform.active`) gets no launch, no
+  Deep Linking and no scores.
+- Only the production build runs migrations (`scripts/vercel-build.sh`).
 - Never run destructive commands (`migrate reset`, `db push --force-reset`, `DROP`, `TRUNCATE`)
   against anything other than a local or test database. Prisma also blocks these for AI agents
   without the owner's explicit consent. Respect the block.

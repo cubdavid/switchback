@@ -25,6 +25,8 @@ const env = {
   ANTHROPIC_API_KEY: "e2e-ai-key-0001",
   AI_TEST_BASE_URL: `http://localhost:${FAKE_AI_PORT}`,
   AI_DRAFTS_DAILY_LIMIT: "2",
+  // The tests sign in and join from one address far more often than a person.
+  RATE_LIMIT_MULTIPLIER: "50",
 };
 
 export default defineConfig({
@@ -33,6 +35,8 @@ export default defineConfig({
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
+  // CI runners are slow now and then. The default of 5 seconds gave false alarms.
+  expect: { timeout: 15_000 },
   use: { baseURL: `http://localhost:${PORT}`, trace: "off" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

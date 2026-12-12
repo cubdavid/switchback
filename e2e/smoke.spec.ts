@@ -22,11 +22,17 @@ test("dashboard requires sign in", async ({ page }) => {
   await expect(page).toHaveURL(/\/signin/);
 });
 
-test("emails off the instructor list are refused", async ({ page }) => {
+test("emails off the instructor list get no link, and the page does not say so", async ({ page }) => {
+  await rm(MAGIC_LINK_FILE, { force: true });
   await page.goto("/signin");
   await page.getByLabel("Email").fill("stranger@example.com");
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
-  await expect(page.getByText("not on the instructor list")).toBeVisible();
+  // The same page as for an instructor, so the form does not reveal who is on the list.
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByText("If this email is on the instructor list")).toBeVisible();
+  await expect(readFile(MAGIC_LINK_FILE, "utf8")).rejects.toThrow();
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/signin/);
 });
 
 test("instructor signs in by magic link, sees the demo lesson and signs out", async ({ page }) => {

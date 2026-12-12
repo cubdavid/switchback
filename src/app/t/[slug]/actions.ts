@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { syncTrailWork } from "@/server/lti";
 import * as play from "@/server/play";
+import { hitByAddress } from "@/server/rate-limit";
 import * as trails from "@/server/trail-play";
 
 // Server actions for the Trail a learner walks through. Each one re-checks the Trail and the
@@ -31,6 +32,8 @@ export async function joinTrail(
   const parsed = joinSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Check your name and email." };
+  const limited = await hitByAddress("join");
+  if (!limited.ok) return { ok: false, error: limited.error };
   const { learner, token } = await play.createLearner(parsed.data.name, parsed.data.email);
   await trails.ensureTrailAttempt(trail, learner);
   return { ok: true, token };

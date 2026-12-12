@@ -6,6 +6,7 @@ import type { DiscussionView, PollResults, SessionState, SubmitResult } from "@/
 import type { TranscriptTrack } from "@/lib/player/transcript";
 import { syncLessonWork } from "@/server/lti";
 import * as play from "@/server/play";
+import { hitByAddress } from "@/server/rate-limit";
 import { questionsOpenFor } from "@/server/trail-play";
 
 // Server actions for the lesson player. Each one re-checks the lesson and the learner.
@@ -46,6 +47,8 @@ export async function joinLesson(slug: string, input: { name: string; email: str
   const parsed = joinSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Check your name and email." };
+  const limited = await hitByAddress("join");
+  if (!limited.ok) return limited;
   const { learner, token } = await play.createLearner(parsed.data.name, parsed.data.email);
   return { ok: true, token, session: await play.startOrResume(lesson, learner) };
 }

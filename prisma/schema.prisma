@@ -550,6 +550,8 @@ model LtiPlatform {
   authEndpoint  String
   tokenEndpoint String
   jwksUri       String
+  /// Off: launches and score sync stop. Learners and their work stay.
+  active        Boolean  @default(true)
   createdAt     DateTime @default(now())
 
   deployments   LtiDeployment[]
@@ -624,4 +626,15 @@ model GradeSync {
   attempt      Attempt?        @relation(fields: [attemptId], references: [id], onDelete: SetNull)
 
   @@index([resourceLinkId, learnerId])
+}
+
+/// Request counts for rate limits. The key holds a rule name and a keyed hash, never a raw IP
+/// address or email. Old rows are swept as new ones arrive.
+model RateLimit {
+  key         String
+  windowStart DateTime
+  count       Int      @default(1)
+
+  @@id([key, windowStart])
+  @@index([windowStart])
 }
