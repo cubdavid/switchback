@@ -11,6 +11,8 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const problems: string[] = [];
 
 async function scan(page: Page, screen: string) {
+  // The title streams in a moment after a page change. A scan in that moment reports no title.
+  await expect.poll(() => page.title(), { timeout: 10_000 }).not.toBe("");
   const results = await new AxeBuilder({ page })
     .withTags(TAGS)
     // The stand-in video player exists only in tests.
