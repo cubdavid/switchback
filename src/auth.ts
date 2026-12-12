@@ -12,6 +12,15 @@ import { isAllowedInstructor } from "@/lib/instructors";
 
 export const googleEnabled = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
+/**
+ * Magic links need a mail server in production. Without one the email form is hidden and
+ * instructors sign in with Google. Local development prints the link, and tests write it to a file.
+ */
+export const emailEnabled =
+  Boolean(process.env.EMAIL_SERVER) ||
+  process.env.NODE_ENV !== "production" ||
+  (process.env.E2E_TEST_HOOKS === "1" && !process.env.VERCEL);
+
 const providers: Provider[] = [
   Nodemailer({
     server: process.env.EMAIL_SERVER || "smtp://localhost:1025",

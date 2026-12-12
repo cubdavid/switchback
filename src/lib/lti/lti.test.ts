@@ -180,3 +180,37 @@ describe("canvasConfig", () => {
     expect(config.extensions[0].privacy_level).toBe("public");
   });
 });
+
+describe("isPublicHost", () => {
+  it("accepts public names and addresses", async () => {
+    const { isPublicHost } = await import("./lti");
+    for (const host of ["usu.instructure.com", "sso.canvaslms.com", "8.8.8.8", "2606:4700::1111"]) {
+      expect(isPublicHost(host), host).toBe(true);
+    }
+  });
+  it("refuses private, loopback and internal hosts", async () => {
+    const { isPublicHost } = await import("./lti");
+    for (const host of [
+      "localhost",
+      "db",
+      "canvas.local",
+      "vault.internal",
+      "127.0.0.1",
+      "10.1.2.3",
+      "172.16.0.9",
+      "192.168.1.1",
+      "169.254.169.254",
+      "100.64.0.1",
+      "0.0.0.0",
+      "[::1]",
+      "fd00::1",
+      "fe80::1",
+      "::ffff:10.0.0.1",
+      "2130706433",
+      "0x7f.0.0.1",
+      "",
+    ]) {
+      expect(isPublicHost(host), host).toBe(false);
+    }
+  });
+});

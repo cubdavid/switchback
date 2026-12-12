@@ -64,6 +64,8 @@ export type AttemptView = {
 
 export type SessionState = {
   learnerName: string;
+  /** The LMS verified who this is. "Start as someone else" is not offered. */
+  fromLms: boolean;
   attempt: AttemptView;
   interactions: PublicInteraction[];
   responses: Record<string, ResponseView>;
@@ -101,4 +103,6 @@ export type DiscussionView = { locked: boolean; posts: PostView[] };
 
 /** What the lesson page knows about the visitor when it first renders. */
 export type Visitor =
-  { kind: "new" } | { kind: "returning"; learnerName: string } | { kind: "active"; session: SessionState };
+  | { kind: "new" }
+  | { kind: "returning"; learnerName: string; fromLms: boolean }
+  | { kind: "active"; session: SessionState };

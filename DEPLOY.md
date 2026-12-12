@@ -43,8 +43,14 @@ followed by a redeploy:
 
 ## Notes
 
-- Supabase Free pauses a project after about a week with no activity. Open the Supabase
-  dashboard and click Restore if the site shows a database error.
+- Before real students: follow `LAUNCH.md` (Google sign-in, a separate preview database, secret
+  rotation, backups).
+- Only the production build runs migrations. A preview build runs them only when the Preview
+  environment has its own database and `PREVIEW_HAS_OWN_DATABASE=1`.
+
+- Supabase Free pauses a project after about a week with no activity. The "Keep alive" GitHub
+  workflow calls `/api/health` once a day to prevent this. Open the Supabase dashboard and click
+  Restore if the site shows a database error anyway.
 - Rotate `AUTH_SECRET` and `ENCRYPTION_KEY` before real student data arrives if the values
   were ever shared in a chat or email.
 - Migrations run on every deploy with `prisma migrate deploy`, which never deletes data.

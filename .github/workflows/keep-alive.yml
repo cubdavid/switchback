@@ -1,0 +1,20 @@
+name: Keep alive
+# Supabase Free pauses a database after a week with no activity. One small request a day
+# to the health check (it runs SELECT 1) keeps the production database awake.
+# The address is not secret. Set the repository variable SWITCHBACK_URL to change it.
+on:
+  schedule:
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call the health check
+        env:
+          SITE: ${{ vars.SWITCHBACK_URL || 'https://switchback2.vercel.app' }}
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 30 "$SITE/api/health"

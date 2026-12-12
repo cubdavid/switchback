@@ -771,7 +771,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
               {!inTrail && (
                 <p className="text-sm text-muted-foreground">
                   Signed in as {session.learnerName}.{" "}
-                  <NotYou name={session.learnerName} onLeave={handleLeave} />
+                  {!session.fromLms && <NotYou name={session.learnerName} onLeave={handleLeave} />}
                 </p>
               )}
             </section>
@@ -825,9 +825,11 @@ function JoinPanel({
         <Button type="button" className="self-start" disabled={starting} onClick={onStart}>
           {starting ? "Starting…" : "Start lesson"}
         </Button>
-        <p className="text-sm text-muted-foreground">
-          <NotYou name={visitor.learnerName} onLeave={onLeave} />
-        </p>
+        {!visitor.fromLms && (
+          <p className="text-sm text-muted-foreground">
+            <NotYou name={visitor.learnerName} onLeave={onLeave} />
+          </p>
+        )}
       </section>
     );
   }
@@ -861,7 +863,10 @@ function JoinPanel({
             aria-describedby="learner-email-help"
           />
           <p id="learner-email-help" className="text-sm text-muted-foreground">
-            Your instructor uses your name and email to match your answers and score to you.
+            Your instructor uses your name and email to match your answers and score to you.{" "}
+            <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-4">
+              Privacy (opens in a new tab)
+            </a>
           </p>
         </div>
         {error && (

@@ -15,12 +15,13 @@ import { db } from "@/lib/db";
 import { attemptTotals } from "@/lib/gradebook/summary";
 import { participationScorer } from "@/server/notes-score";
 import { isAllowedInstructor } from "@/lib/instructors";
-import { signLearnerToken } from "@/lib/learner-session";
+import { LMS_SESSION_MAX_AGE, signLearnerToken } from "@/lib/learner-session";
 import {
   CANVAS_CLOUD,
   CLAIMS,
   contentItem,
   deepLinkClaims,
+  isPublicHost,
   isStaff,
   type Launch,
   launchName,
@@ -53,13 +54,15 @@ function safeUrl(value: string | null | undefined): URL | null {
   try {
     const url = new URL(String(value));
     if (url.username || url.password) return null;
-    if (url.protocol === "https:") return url;
+    if (url.protocol === "https:") return isPublicHost(url.hostname) ? url : null;
     const local = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
     return local && allowLocal() ? url : null;
   } catch {
     return null;
   }
 }
+
+const TURNED_OFF = "The connection to this LMS is turned off in Switchback. Ask your instructor.";
 
 const random = (bytes = 24) => randomBytes(bytes).toString("base64url");
 
@@ -80,9 +83,9 @@ const publicJwkSchema = z.object({
   use: z.literal("sig"),
 });
 
-async function ensureKey() {
-  const existing = await db.ltiKey.findFirst({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
-  if (existing) return existing;
+type KeyRow = { kid: string; privateCiphertext: string };
+
+async function makeKey(): Promise<void> {
   const pair = await generateKeyPair("RS256", { extractable: true, modulusLength: 2048 });
   const kid = random(12);
   const publicJwk = { ...(await exportJWK(pair.publicKey)), kid, alg: "RS256", use: "sig" };
@@ -94,13 +97,37 @@ async function ensureKey() {
       privateCiphertext: encryptSecret(JSON.stringify(privateJwk)),
     },
   });
-  // Two first requests at once can each make a key. Both stay published and the oldest signs.
-  return db.ltiKey.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+}
+
+function readable(row: KeyRow): JWK | null {
+  try {
+    return JSON.parse(decryptSecret(row.privateCiphertext)) as JWK;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The signing key: the oldest stored key this server can read. A key stored under an earlier
+ * ENCRYPTION_KEY cannot be read, so after that secret is rotated a new key is made. Every key
+ * stays published at the JWKS address, and the LMS fetches the new one from there.
+ */
+async function signingKey(): Promise<{ kid: string; jwk: JWK }> {
+  for (let round = 0; round < 2; round++) {
+    // Two first requests at once can each make a key. Both stay published and the oldest signs.
+    const rows = await db.ltiKey.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    for (const row of rows) {
+      const jwk = readable(row);
+      if (jwk) return { kid: row.kid, jwk };
+    }
+    await makeKey();
+  }
+  throw new Error("The LTI signing key is not readable. Check ENCRYPTION_KEY.");
 }
 
 /** The public keys an LMS uses to check what Switchback signs. */
 export async function toolJwks(): Promise<{ keys: JWK[] }> {
-  await ensureKey();
+  await signingKey();
   const rows = await db.ltiKey.findMany({ orderBy: { createdAt: "asc" } });
   return {
     keys: rows.flatMap((row) => {
@@ -111,8 +138,8 @@ export async function toolJwks(): Promise<{ keys: JWK[] }> {
 }
 
 async function signWithToolKey(claims: Record<string, unknown>, lifetimeSec: number): Promise<string> {
-  const row = await ensureKey();
-  const key = await importJWK(JSON.parse(decryptSecret(row.privateCiphertext)) as JWK, "RS256");
+  const row = await signingKey();
+  const key = await importJWK(row.jwk, "RS256");
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({ ...claims, jti: randomUUID() })
     .setProtectedHeader({ alg: "RS256", kid: row.kid, typ: "JWT" })
@@ -128,6 +155,7 @@ export type PlatformRow = {
   name: string;
   issuer: string;
   clientId: string;
+  active: boolean;
   links: number;
   learners: number;
 };
@@ -143,6 +171,7 @@ export async function getLtiStatus(instructor: Instructor): Promise<LtiStatus> {
         name: true,
         issuer: true,
         clientId: true,
+        active: true,
         _count: { select: { resourceLinks: true, learners: true } },
       },
     }),
@@ -154,6 +183,7 @@ export async function getLtiStatus(instructor: Instructor): Promise<LtiStatus> {
       name: p.name,
       issuer: p.issuer,
       clientId: p.clientId,
+      active: p.active,
       links: p._count.resourceLinks,
       learners: p._count.learners,
     })),
@@ -214,6 +244,16 @@ export async function removePlatform(_instructor: Instructor, id: string): Promi
   return { ok: true };
 }
 
+/** The off switch: launches and score sync stop, and nothing is deleted. */
+export async function setPlatformActive(
+  _instructor: Instructor,
+  id: string,
+  active: boolean,
+): Promise<Result> {
+  const { count } = await db.ltiPlatform.updateMany({ where: { id }, data: { active } });
+  return count ? { ok: true } : fail("That LMS is no longer registered.");
+}
+
 export async function setLmsEmail(instructor: Instructor, raw: unknown): Promise<Result> {
   const text = String(raw ?? "").trim();
   if (!text) {
@@ -257,6 +297,7 @@ export async function startLogin(
     orderBy: { createdAt: "asc" },
   });
   if (!platform) return fail("This LMS is not registered with Switchback yet.");
+  if (!platform.active) return fail(TURNED_OFF);
   const auth = safeUrl(platform.authEndpoint);
   if (!auth) return fail("The registered LMS address is not valid.");
 
@@ -320,6 +361,7 @@ async function readLaunch(
   const platform = await db.ltiPlatform.findUnique({ where: { id: ticket.p } });
   const keys = platform && platformKeys(platform);
   if (!platform || !keys) return fail("This LMS is not registered with Switchback.");
+  if (!platform.active) return fail(TURNED_OFF);
 
   let payload: Record<string, unknown>;
   try {
@@ -466,10 +508,10 @@ async function openResource(platform: Platform, launch: Launch, origin: string):
     }
   }
 
-  await signInLearner(learner.id);
+  await signInLearner(learner.id, LMS_SESSION_MAX_AGE);
   // Browsers that block the cookie inside the LMS frame read the token from the address. The
   // part after "#" never travels to a server, and the page removes it at once.
-  const token = await signLearnerToken(learner.id);
+  const token = await signLearnerToken(learner.id, undefined, LMS_SESSION_MAX_AGE);
   return {
     kind: "open",
     url: `${origin}/${target.kind === "lesson" ? "l" : "t"}/${found.slug}#lt=${token}`,
@@ -580,6 +622,7 @@ export async function finishDeepLink(
   const platform = await db.ltiPlatform.findUnique({ where: { id: claims.p } });
   const returnUrl = safeUrl(claims.r);
   if (!platform || !returnUrl) return fail("This LMS is not registered with Switchback.");
+  if (!platform.active) return fail(TURNED_OFF);
   // Only the instructor's own published work is on offer.
   const items = await pickerItems(claims.u);
   const item = [...items.lessons, ...items.trails].find((entry) => entry.value === choice);
@@ -784,7 +827,8 @@ async function syncLinks(
   const counts = noCounts();
   const deadline = Date.now() + budgetMs;
   const links = await db.ltiResourceLink.findMany({
-    where: { ...where, lineItemUrl: { not: null } },
+    // An LMS that is turned off gets no scores.
+    where: { ...where, lineItemUrl: { not: null }, platform: { active: true } },
     select: { id: true, lessonId: true, trailId: true, lineItemUrl: true, platform: true },
   });
   for (const link of links) {

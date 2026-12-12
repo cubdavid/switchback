@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { ScormScore } from "@/lib/scorm/messages";
 import { verifyLearnerToken } from "@/lib/learner-session";
 import * as play from "@/server/play";
+import { hitByAddress } from "@/server/rate-limit";
 import { scormScore } from "@/server/scorm";
 import * as trails from "@/server/trail-play";
 
@@ -54,6 +55,7 @@ export async function scormEnter(
 
   const parsed = nameSchema.safeParse(student?.name);
   if (!mayCreate || !parsed.success) return { status: "none" };
+  if (!(await hitByAddress("join")).ok) return { status: "none" };
   let token: string;
   if (kindOf(kind) === "trail") {
     const trail = await trails.getPlayableTrail(String(slug));
