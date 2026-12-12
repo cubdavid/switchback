@@ -62,7 +62,7 @@ test("an instructor deletes one learner record and downloads a backup", async ({
   expect(first.headers()["cache-control"]).toContain("no-store");
   const text = await first.text();
   const backup = JSON.parse(text);
-  expect(backup.version).toBe(1);
+  expect(backup.backupVersion).toBe(1);
   expect(backup.lessons.length).toBeGreaterThan(0);
   expect(backup.learners.some((l: { email: string }) => l.email === "dana.deleteme@example.com")).toBe(true);
   expect(text).not.toMatch(/copyToken|canvasToken|privateKey|apiKey|sessionToken/i);
