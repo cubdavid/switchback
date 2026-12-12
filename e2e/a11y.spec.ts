@@ -108,6 +108,8 @@ test("instructor screens pass the automated accessibility checks", async ({ page
   await main(page).getByRole("button", { name: "New lesson", exact: true }).click();
   await main(page).getByRole("button", { name: "More for E2E AI lesson", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Export to a file" })).toBeVisible();
+  // The menu fades in over 150 ms. A scan during the fade reads half-faded text.
+  await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
   await scan(page, "dashboard lesson menu");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -214,6 +216,8 @@ test.describe("dark appearance", () => {
     await scan(page, "dark dashboard");
     await main(page).getByRole("button", { name: "More for E2E AI lesson", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Export to a file" })).toBeVisible();
+    // The menu fades in over 150 ms. A scan during the fade reads half-faded text.
+    await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
     await scan(page, "dark dashboard lesson menu");
     await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "E2E AI lesson", exact: true }).click();
