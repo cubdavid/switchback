@@ -21,7 +21,7 @@ export const emailEnabled =
   process.env.NODE_ENV !== "production" ||
   (process.env.E2E_TEST_HOOKS === "1" && !process.env.VERCEL);
 
-const providers: Provider[] = [
+const emailProvider: Provider[] = [
   Nodemailer({
     server: process.env.EMAIL_SERVER || "smtp://localhost:1025",
     from: process.env.EMAIL_FROM,
@@ -51,6 +51,9 @@ const providers: Provider[] = [
     },
   }),
 ];
+
+// With email off the provider is not registered at all, so no path sends a link.
+const providers: Provider[] = emailEnabled ? emailProvider : [];
 
 // Linking by email is safe here: every sign-in passes the allowlist and Google must
 // report the email as verified (see the signIn callback).

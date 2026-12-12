@@ -15,7 +15,7 @@
 | 8   | AI question drafts from transcripts with the Claude API                                                                                                                                                                                                 | Done   |
 | 9   | Searchable transcript panel, caption display and a full accessibility audit                                                                                                                                                                             | Done   |
 | 10  | Social video annotation: timestamped threads, replies, upvotes, mentions, groups, participation scoring, moderation, AI confusion report                                                                                                                | Done   |
-| 11  | Hardening and deploy: security review, rate limits, backups, privacy page, production deploy with owner approval                                                                                                                                        |        |
+| 11  | Hardening and deploy: security review, rate limits, backups, privacy page, production deploy with owner approval                                                                                                                                        | Done   |
 | 12  | Optional extras from the Later list, one at a time, only when asked                                                                                                                                                                                     |        |
 
 Later list: Live mode, learner-created lessons with peer feedback, playlists with certificates,
@@ -95,6 +95,7 @@ See `prisma/schema.prisma`. Summary:
 - LTI: `LtiPlatform`, `LtiDeployment`, `LtiResourceLink`, `LtiState`, `LtiKey`, `GradeSync`.
 - AI drafts: `Lesson.aiDrafts` (review list, JSON) and `AiDraftRun` (one row per API call).
 - Stage 10 adds `Annotation`, `AnnotationVote`, `Group`, `GroupMember`.
+- Stage 11 adds `RateLimit` (hashed key, window, count) and `LtiPlatform.active`.
 
 | 2026-12-10 | Quiz, discussion and reflection sections of a Trail keep their questions in a `Lesson` of kind `QUESTIONS` with no video | One set of tables and one grading path for every answer. The gradebook works unchanged |
 | 2026-12-10 | Trail score is a sum of points across sections that count. One Trail switch opens sections in order. Quiz questions show one at a time. Trail grades ship as a grid plus two CSV files | Owner choices at the start of Stage 4 |
@@ -107,3 +108,9 @@ See `prisma/schema.prisma`. Summary:
 | 2026-12-11 | Participation points are all or nothing on a count of notes and replies, and live inside the lesson total | Owner choice. One number reaches Canvas, with no second assignment |
 | 2026-12-11 | Classmates see first name and last initial. The instructor sees full names | Owner choice. Least identity shared between students |
 | 2026-12-11 | The AI confusion report sends note text with names, emails and mentions removed. It is never stored | Owner choice. The one exception to "no learner data to Claude" |
+| 2026-12-12 | Previews get a second Supabase project. Only the production build runs migrations until `PREVIEW_HAS_OWN_DATABASE=1` | Owner choice. A preview never changes production data again |
+| 2026-12-12 | Production sign-in is Google only. The email form shows only when `EMAIL_SERVER` is set | Owner choice. No mail service to pay for or keep running |
+| 2026-12-12 | Backups are a JSON file the instructor downloads from the dashboard | Owner choice. Student data stays out of GitHub and third services |
+| 2026-12-12 | "Not you?" is hidden for learners who arrive from an LMS. The transcript stays readable ahead | Owner choice |
+| 2026-12-12 | Rate limits live in a Postgres table with hashed keys and fail open | Free tier. No extra service. A limit never takes the site down |
+| 2026-12-12 | LMS learners get a 24 hour sign-in. Share-link learners keep 180 days | The LMS signs a student in again on every click, so a long token is only risk |

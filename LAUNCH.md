@@ -97,9 +97,9 @@ Do this step before USU installs the LTI tool.
 
 ## Limits to know
 
-- Rate limits: 300 joins per 10 minutes per network address, 20 discussion posts per minute per
-  learner, 6 backups per hour, 5 sign-in emails per 15 minutes per address. A whole lab behind
-  one campus address shares the join limit.
+- Rate limits: 2,000 joins per 10 minutes per network address, 20 discussion posts per minute per
+  learner, 6 backups per hour, 5 sign-in emails per 15 minutes per email. A whole campus behind
+  one network address shares the join limit.
 - A learner who opens a lesson from Canvas stays signed in for 24 hours, then Canvas signs them
   in again on the next click. Share-link learners stay signed in for 180 days.
 - "Turn off" on the LTI connection page stops launches and score sync from one LMS at once and

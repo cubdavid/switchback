@@ -42,16 +42,11 @@ export function isPublicHost(hostname: string): boolean {
   const host = hostname
     .toLowerCase()
     .replace(/^\[|\]$/g, "")
-    .replace(/\.$/, "");
+    .replace(/\.+$/, "");
   if (!host || (!host.includes(".") && !host.includes(":"))) return false;
   if (host === "localhost" || /\.(localhost|local|internal|lan|home|corp|intranet)$/.test(host)) return false;
-  if (host.includes(":")) {
-    // IPv6 literal: loopback, unspecified, unique local (fc00::/7), link-local (fe80::/10), mapped IPv4.
-    if (host === "::1" || host === "::") return false;
-    if (/^f[cd]/.test(host) || /^fe[89ab]/.test(host)) return false;
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(host);
-    return mapped ? isPublicHost(mapped[1]) : !host.startsWith("::ffff:");
-  }
+  // No IPv6 literals at all: a real LMS has a name, and the private forms are many.
+  if (host.includes(":")) return false;
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
   if (v4) {
     const [a, b] = [Number(v4[1]), Number(v4[2])];

@@ -4,6 +4,7 @@ import { announceProgress } from "@/components/player/scorm-bridge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LMS_ENDED, useLmsTab } from "./lti-handoff";
 import { NotesPanel } from "./notes-panel";
 import { TranscriptPanel } from "./transcript-panel";
 import {
@@ -807,6 +808,7 @@ function JoinPanel({
   onLeave: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const lmsTab = useLmsTab();
   const total = lesson.outline.reduce((sum, o) => sum + o.points, 0);
   const summary = (
     <p className="text-sm text-muted-foreground">
@@ -830,6 +832,21 @@ function JoinPanel({
             <NotYou name={visitor.learnerName} onLeave={onLeave} />
           </p>
         )}
+      </section>
+    );
+  }
+
+  // A tab opened from the LMS with no learner means the 24 hour sign-in ended. The form would
+  // make a second record with no link to the course, so the score would never reach it.
+  if (lmsTab) {
+    return (
+      <section aria-labelledby="join-heading" className="flex flex-col gap-3">
+        <h2 id="join-heading" className="text-base font-semibold">
+          Open this lesson from your course
+        </h2>
+        <p role="alert" data-testid="lti-ended" className="text-sm">
+          {LMS_ENDED}
+        </p>
       </section>
     );
   }

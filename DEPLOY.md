@@ -19,14 +19,14 @@
 1. Sign in at vercel.com with GitHub and choose Add New, then Project. Import `cubdavid/switchback`.
 2. Before clicking Deploy, open Environment Variables and add:
 
-| Name | Value |
-| --- | --- |
-| `DATABASE_URL` | Transaction pooler string from step 1 |
-| `DIRECT_URL` | Session pooler string from step 1 |
-| `AUTH_SECRET` | 32 random bytes, base64 |
-| `ENCRYPTION_KEY` | 32 random bytes, base64 (a different value) |
-| `INSTRUCTOR_EMAILS` | Your email address |
-| `SEED_DEMO` | `1` (adds the demo lesson at `/l/demo`) |
+| Name                | Value                                       |
+| ------------------- | ------------------------------------------- |
+| `DATABASE_URL`      | Transaction pooler string from step 1       |
+| `DIRECT_URL`        | Session pooler string from step 1           |
+| `AUTH_SECRET`       | 32 random bytes, base64                     |
+| `ENCRYPTION_KEY`    | 32 random bytes, base64 (a different value) |
+| `INSTRUCTOR_EMAILS` | Your email address                          |
+| `SEED_DEMO`         | `1` (adds the demo lesson at `/l/demo`)     |
 
 3. Click Deploy. The build applies database migrations, seeds the demo lesson and builds the app.
 4. Open `https://<your-project>.vercel.app/l/demo`.

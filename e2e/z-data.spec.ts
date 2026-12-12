@@ -42,10 +42,13 @@ test("the data page and the backup are closed to visitors who are not signed in"
 
 test("an instructor deletes one learner record and downloads a backup", async ({ page }) => {
   test.setTimeout(120_000);
-  // A learner with work on a lesson.
+  // A learner with work on a lesson. A fresh name each run: the test database outlives a run.
+  const tag = Date.now().toString(36);
+  const name = `Dana Deleteme${tag}`;
+  const email = `dana.${tag}@deleteme.test`;
   await page.goto("/l/e2e-captions");
-  await page.getByLabel("Your name").fill("Dana Deleteme");
-  await page.getByLabel("Email").fill("dana.deleteme@example.com");
+  await page.getByLabel("Your name").fill(name);
+  await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Start lesson" }).click();
   await expect(page.getByTestId("fake-player")).toBeVisible();
   await page.context().clearCookies();
@@ -64,28 +67,36 @@ test("an instructor deletes one learner record and downloads a backup", async ({
   const backup = JSON.parse(text);
   expect(backup.backupVersion).toBe(1);
   expect(backup.lessons.length).toBeGreaterThan(0);
-  expect(backup.learners.some((l: { email: string }) => l.email === "dana.deleteme@example.com")).toBe(true);
+  expect(backup.learners.some((l: { email: string }) => l.email === email)).toBe(true);
   expect(text).not.toMatch(/copyToken|canvasToken|privateKey|apiKey|sessionToken/i);
 
   // Delete the record, with one question first.
-  await page.getByLabel("Name or email").fill("deleteme");
+  await page.getByLabel("Name or email").fill(`deleteme${tag}`);
   await page.getByRole("button", { name: "Find learners" }).click();
   await expect(page.getByTestId("records-status")).toHaveText("1 learner record found.");
-  await page.getByRole("button", { name: "Delete record: Dana Deleteme" }).click();
+  await page.getByRole("button", { name: `Delete record: ${name}` }).click();
   await page.getByRole("button", { name: "Keep it" }).click();
-  await expect(page.getByTestId("records-list")).toContainText("Dana Deleteme");
-  await page.getByRole("button", { name: "Delete record: Dana Deleteme" }).click();
+  await expect(page.getByTestId("records-list")).toContainText(name);
+  await page.getByRole("button", { name: `Delete record: ${name}` }).click();
   await page.getByRole("button", { name: "Yes, delete the record" }).click();
-  await expect(page.getByTestId("records-status")).toHaveText("The record for Dana Deleteme is deleted.");
+  await expect(page.getByTestId("records-status")).toHaveText(`The record for ${name} is deleted.`);
   await page.getByRole("button", { name: "Find learners" }).click();
   await expect(page.getByTestId("records-status")).toHaveText("No learner records match.");
 
   const second = await page.request.get("/dashboard/backup");
-  expect(await second.text()).not.toContain("dana.deleteme@example.com");
+  expect(await second.text()).not.toContain(email);
 
   // Six downloads an hour. The next one waits.
   let last = second;
   for (let i = 0; i < 5; i++) last = await page.request.get("/dashboard/backup");
   expect(last.status()).toBe(429);
   expect(Number(last.headers()["retry-after"])).toBeGreaterThan(0);
+});
+
+test("a direct post to the sign-in email endpoint is refused", async ({ page }) => {
+  const response = await page.request.post("/api/auth/signin/nodemailer", {
+    form: { email: E2E_INSTRUCTOR },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(404);
 });

@@ -462,6 +462,8 @@ async function seedLti(ownerId: string) {
 }
 
 async function run() {
+  // Counts from an earlier run must not limit this one.
+  await db.rateLimit.deleteMany({});
   const email = (process.env.INSTRUCTOR_EMAILS ?? "instructor@example.com")
     .split(",")[0]
     .trim()

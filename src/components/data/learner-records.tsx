@@ -22,6 +22,7 @@ export function LearnerRecords() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [backTo, setBackTo] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   async function search() {
@@ -116,18 +117,28 @@ export function LearnerRecords() {
               </p>
               {confirm === row.id ? (
                 <p className="flex flex-wrap items-center gap-2">
-                  Delete the record for {row.name} for good?
+                  <span id={`${id}-ask-${row.id}`}>Delete the record for {row.name} for good?</span>
                   <Button
                     type="button"
                     size="sm"
                     variant="destructive"
                     autoFocus
+                    aria-describedby={`${id}-ask-${row.id}`}
                     disabled={busy}
                     onClick={() => remove(row)}
                   >
                     Yes, delete the record
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setConfirm(null)}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      setConfirm(null);
+                      setBackTo(row.id);
+                    }}
+                  >
                     Keep it
                   </Button>
                 </p>
@@ -139,6 +150,9 @@ export function LearnerRecords() {
                   className="self-start"
                   disabled={busy}
                   aria-label={`Delete record: ${row.name}`}
+                  // "Keep it" removed the focused button. Focus returns to where the person was.
+                  ref={backTo === row.id ? (node) => node?.focus() : undefined}
+                  onBlur={() => backTo === row.id && setBackTo(null)}
                   onClick={() => setConfirm(row.id)}
                 >
                   Delete record

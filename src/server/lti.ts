@@ -294,7 +294,8 @@ export async function startLogin(
   if (!parsed.success) return fail("The LMS sent an incomplete sign-in request.");
   const platform = await db.ltiPlatform.findFirst({
     where: { issuer: parsed.data.iss, ...(parsed.data.client_id ? { clientId: parsed.data.client_id } : {}) },
-    orderBy: { createdAt: "asc" },
+    // A platform that is on comes before one that is off.
+    orderBy: [{ active: "desc" }, { createdAt: "asc" }],
   });
   if (!platform) return fail("This LMS is not registered with Switchback yet.");
   if (!platform.active) return fail(TURNED_OFF);

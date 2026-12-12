@@ -14,7 +14,7 @@ export type Rule = {
 
 export const RULES = {
   /** New learner rows from the join forms and SCORM */
-  join: { limit: 300, windowSec: 600, floodGuard: true },
+  join: { limit: 2000, windowSec: 600, floodGuard: true },
   /** Sign-in link requests from one address */
   signInAddress: { limit: 20, windowSec: 900, floodGuard: true },
   /** Sign-in link requests for one email */
@@ -51,7 +51,8 @@ export function waitText(seconds: number): string {
 
 /**
  * The caller's address from the proxy headers. Vercel sets `x-real-ip` and puts the real
- * client first in `x-forwarded-for`.
+ * client first in `x-forwarded-for`. On a host that does not overwrite these headers a caller
+ * could choose its own bucket, so the limits by address are sound on Vercel only.
  */
 export function clientAddress(headers: { get(name: string): string | null }): string {
   const real = headers.get("x-real-ip")?.trim();

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Instructor } from "@/server/editor";
 import { hit } from "@/server/rate-limit";
@@ -23,14 +24,61 @@ export type LearnerRecord = {
   trails: number;
 };
 
-/** Work a learner has on this instructor's lessons and Trails. */
+/** Rows a learner has on this instructor's lessons and Trails. */
 function mine(instructorId: string) {
+  // No `as const`: Prisma wants plain arrays for OR.
+  const lesson = { ownerId: instructorId };
   return {
-    attempts: { lesson: { ownerId: instructorId } },
-    posts: { interaction: { lesson: { ownerId: instructorId } } },
-    annotations: { lesson: { ownerId: instructorId } },
+    attempts: { lesson },
+    posts: { interaction: { lesson } },
+    annotations: { lesson },
     trailAttempts: { trail: { ownerId: instructorId } },
-  } as const;
+    noteVotes: { annotation: { lesson } },
+    groupMembers: { lesson },
+    gradeSyncs: { resourceLink: { OR: [{ lesson }, { trail: { ownerId: instructorId } }] } },
+  } satisfies Record<string, object>;
+}
+
+/** Rows a learner has with any other instructor. */
+function others(instructorId: string): Prisma.LearnerWhereInput[] {
+  const lesson = { ownerId: { not: instructorId } };
+  const trail = { ownerId: { not: instructorId } };
+  return [
+    { attempts: { some: { lesson } } },
+    { posts: { some: { interaction: { lesson } } } },
+    { annotations: { some: { lesson } } },
+    { trailAttempts: { some: { trail } } },
+    { noteVotes: { some: { annotation: { lesson } } } },
+    { groupMembers: { some: { lesson } } },
+    { gradeSyncs: { some: { resourceLink: { OR: [{ lesson }, { trail }] } } } },
+  ];
+}
+
+/**
+ * The learners this instructor may see and delete: anyone with a row on the instructor's own
+ * content (an LMS student who opened a link and never started counts), plus learners with no
+ * rows anywhere, who would otherwise be out of every instructor's reach.
+ */
+function reachable(instructorId: string): Prisma.LearnerWhereInput[] {
+  const scope = mine(instructorId);
+  return [
+    { attempts: { some: scope.attempts } },
+    { posts: { some: scope.posts } },
+    { annotations: { some: scope.annotations } },
+    { trailAttempts: { some: scope.trailAttempts } },
+    { noteVotes: { some: scope.noteVotes } },
+    { groupMembers: { some: scope.groupMembers } },
+    { gradeSyncs: { some: scope.gradeSyncs } },
+    {
+      attempts: { none: {} },
+      posts: { none: {} },
+      annotations: { none: {} },
+      trailAttempts: { none: {} },
+      noteVotes: { none: {} },
+      groupMembers: { none: {} },
+      gradeSyncs: { none: {} },
+    },
+  ];
 }
 
 export async function findLearners(
@@ -51,14 +99,7 @@ export async function findLearners(
             { email: { contains: query, mode: "insensitive" } },
           ],
         },
-        {
-          OR: [
-            { attempts: { some: scope.attempts } },
-            { posts: { some: scope.posts } },
-            { annotations: { some: scope.annotations } },
-            { trailAttempts: { some: scope.trailAttempts } },
-          ],
-        },
+        { OR: reachable(instructor.id) },
       ],
     },
     orderBy: [{ name: "asc" }, { createdAt: "asc" }],
@@ -111,53 +152,30 @@ export async function deleteLearner(
   const limited = await hit("deleteLearner", instructor.id);
   if (!limited.ok) return limited;
   const scope = mine(instructor.id);
-  const learner = await db.learner.findFirst({
-    where: {
-      id: learnerId,
-      OR: [
-        { attempts: { some: scope.attempts } },
-        { posts: { some: scope.posts } },
-        { annotations: { some: scope.annotations } },
-        { trailAttempts: { some: scope.trailAttempts } },
-      ],
-    },
-    select: { id: true },
+  const where = { learnerId };
+  // One transaction: the check and the delete see the same rows.
+  return db.$transaction(async (tx) => {
+    const learner = await tx.learner.findFirst({
+      where: { id: learnerId, OR: reachable(instructor.id) },
+      select: { id: true },
+    });
+    if (!learner) return fail("That learner record is no longer here.");
+    const elsewhere = await tx.learner.findFirst({
+      where: { id: learnerId, OR: others(instructor.id) },
+      select: { id: true },
+    });
+    if (!elsewhere) {
+      // Every row that points at the learner goes with it (cascade).
+      await tx.learner.delete({ where: { id: learnerId } });
+      return { ok: true as const, removed: "record" as const };
+    }
+    await tx.annotationVote.deleteMany({ where: { ...where, ...scope.noteVotes } });
+    await tx.annotation.deleteMany({ where: { ...where, ...scope.annotations } });
+    await tx.groupMember.deleteMany({ where: { ...where, ...scope.groupMembers } });
+    await tx.discussionPost.deleteMany({ where: { ...where, ...scope.posts } });
+    await tx.gradeSync.deleteMany({ where: { ...where, ...scope.gradeSyncs } });
+    await tx.attempt.deleteMany({ where: { ...where, ...scope.attempts } });
+    await tx.trailAttempt.deleteMany({ where: { ...where, ...scope.trailAttempts } });
+    return { ok: true as const, removed: "work" as const };
   });
-  if (!learner) return fail("That learner record is no longer here.");
-
-  const elsewhere = await db.learner.findFirst({
-    where: {
-      id: learner.id,
-      OR: [
-        { attempts: { some: { lesson: { ownerId: { not: instructor.id } } } } },
-        { posts: { some: { interaction: { lesson: { ownerId: { not: instructor.id } } } } } },
-        { annotations: { some: { lesson: { ownerId: { not: instructor.id } } } } },
-        { trailAttempts: { some: { trail: { ownerId: { not: instructor.id } } } } },
-      ],
-    },
-    select: { id: true },
-  });
-  if (!elsewhere) {
-    // Every row that points at the learner goes with it (cascade).
-    await db.learner.delete({ where: { id: learner.id } });
-    return { ok: true, removed: "record" };
-  }
-  const where = { learnerId: learner.id };
-  await db.$transaction([
-    db.annotationVote.deleteMany({ where: { ...where, annotation: scope.annotations } }),
-    db.annotation.deleteMany({ where: { ...where, ...scope.annotations } }),
-    db.groupMember.deleteMany({ where: { ...where, lesson: { ownerId: instructor.id } } }),
-    db.discussionPost.deleteMany({ where: { ...where, ...scope.posts } }),
-    db.gradeSync.deleteMany({
-      where: {
-        ...where,
-        resourceLink: {
-          OR: [{ lesson: { ownerId: instructor.id } }, { trail: { ownerId: instructor.id } }],
-        },
-      },
-    }),
-    db.attempt.deleteMany({ where: { ...where, ...scope.attempts } }),
-    db.trailAttempt.deleteMany({ where: { ...where, ...scope.trailAttempts } }),
-  ]);
-  return { ok: true, removed: "work" };
 }

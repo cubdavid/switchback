@@ -31,19 +31,23 @@ export async function hit(rule: RuleName, subject: string): Promise<Limited> {
   const now = Date.now();
   const start = windowStart(now, windowSec);
   const key = keyFor(rule, subject);
+  let count: number;
   try {
     const rows = await db.$queryRaw<{ count: number }[]>`
       INSERT INTO "RateLimit" ("key", "windowStart", "count") VALUES (${key}, ${start}, 1)
       ON CONFLICT ("key", "windowStart") DO UPDATE SET "count" = "RateLimit"."count" + 1
       RETURNING "count"`;
-    // Old rows go now and then, so the table stays small.
-    if (Math.random() < 0.02) {
-      await db.rateLimit.deleteMany({ where: { windowStart: { lt: new Date(now - 24 * 60 * 60 * 1000) } } });
-    }
-    if ((rows[0]?.count ?? 1) <= allowed) return { ok: true };
+    count = rows[0]?.count ?? 1;
   } catch {
     return { ok: true };
   }
+  // Old rows go now and then, so the table stays small. A failed sweep changes no answer.
+  if (Math.random() < 0.02) {
+    await db.rateLimit
+      .deleteMany({ where: { windowStart: { lt: new Date(now - 24 * 60 * 60 * 1000) } } })
+      .catch(() => undefined);
+  }
+  if (count <= allowed) return { ok: true };
   const wait = retryAfterSec(now, windowSec);
   return { ok: false, error: `Too many requests. Try again in ${waitText(wait)}.`, retryAfterSec: wait };
 }

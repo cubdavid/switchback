@@ -184,7 +184,7 @@ describe("canvasConfig", () => {
 describe("isPublicHost", () => {
   it("accepts public names and addresses", async () => {
     const { isPublicHost } = await import("./lti");
-    for (const host of ["usu.instructure.com", "sso.canvaslms.com", "8.8.8.8", "2606:4700::1111"]) {
+    for (const host of ["usu.instructure.com", "sso.canvaslms.com", "8.8.8.8"]) {
       expect(isPublicHost(host), host).toBe(true);
     }
   });
@@ -206,6 +206,9 @@ describe("isPublicHost", () => {
       "fd00::1",
       "fe80::1",
       "::ffff:10.0.0.1",
+      "2606:4700::1111",
+      "[::7f00:1]",
+      "localhost..",
       "2130706433",
       "0x7f.0.0.1",
       "",

@@ -13,7 +13,7 @@ export async function GET() {
       headers: { "Retry-After": String(limited.retryAfterSec) },
     });
   }
-  const body = JSON.stringify(await buildBackup(instructor), null, 1);
+  const body = JSON.stringify(await buildBackup(instructor));
   return new Response(body, {
     headers: {
       "Content-Type": "application/json; charset=utf-8",

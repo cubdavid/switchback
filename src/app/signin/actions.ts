@@ -12,11 +12,16 @@ export async function signInWithEmail(formData: FormData) {
     .toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) redirect("/signin?error=InvalidEmail");
   if (!emailEnabled) redirect("/signin");
-  const [byAddress, byEmail] = [await hitByAddress("signInAddress"), await hit("signInEmail", email)];
-  if (!byAddress.ok || !byEmail.ok) redirect("/signin?error=TooMany");
+  // The address is counted first. A caller over that limit adds no more rows.
+  if (!(await hitByAddress("signInAddress")).ok) redirect("/signin?error=TooMany");
+  if (!(await hit("signInEmail", email)).ok) redirect("/signin?error=TooMany");
   // Checked here as well as in the Auth.js callback so no email goes out to other addresses.
   // The visitor sees the same page either way, so the form does not reveal who is an instructor.
-  if (!isAllowedInstructor(email)) redirect("/signin/check-email");
+  if (!isAllowedInstructor(email)) {
+    // Sending mail takes a moment. A similar wait here keeps the timing from telling the two apart.
+    await new Promise((resolve) => setTimeout(resolve, 400 + Math.random() * 700));
+    redirect("/signin/check-email");
+  }
   try {
     await signIn("nodemailer", { email, redirectTo: "/dashboard" });
   } catch (error) {
