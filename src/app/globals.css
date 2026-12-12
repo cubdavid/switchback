@@ -2,9 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* Dark styles follow the device setting. There is no switch in the app. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 @theme inline {
+  --shadow-card: var(--shadow-card);
+  --color-bar: var(--bar);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -49,75 +52,74 @@
 }
 
 :root {
-  /* Alpenglow Education brand: blue #00578b, yellow #fab24d. Yellow is for fills and
-     decoration only (it fails contrast as text on white). */
-  --background: oklch(0.99 0.003 240);
-  --foreground: oklch(0.22 0.04 245);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.04 245);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.04 245);
-  --primary: #00578b;
+  /* Alpenglow Education: blue #00578b and yellow #fab24d on cool granite neutrals.
+     One color, one meaning. Blue: things to press. Yellow: where you are (the current place,
+     progress, the summit of the logo). Yellow never carries text on white: it fails contrast.
+     Contrast figures are against the surface each token sits on. */
+  color-scheme: light dark;
+  --background: #f3f5f8; /* canvas */
+  --foreground: #0f2233; /* ink, 15.3:1 on canvas */
+  --card: #ffffff;
+  --card-foreground: #0f2233;
+  --popover: #ffffff;
+  --popover-foreground: #0f2233;
+  --primary: #00578b; /* white on it: 7.6:1 */
   --primary-foreground: #ffffff;
-  --secondary: oklch(0.955 0.015 240);
-  --secondary-foreground: oklch(0.25 0.05 245);
-  --muted: oklch(0.965 0.008 240);
-  --muted-foreground: oklch(0.46 0.03 245);
-  --accent: #fab24d;
-  --accent-foreground: oklch(0.22 0.04 245);
-  /* Darker than the shadcn default, so red text on a red tint keeps 4.5:1 contrast. */
-  --destructive: oklch(0.5 0.21 27.325);
-  --border: oklch(0.9 0.012 240);
-  --input: oklch(0.6 0.03 245);
+  --secondary: #e6ecf2;
+  --secondary-foreground: #0f2233;
+  --muted: #e9eef3;
+  --muted-foreground: #4a5b6a; /* 7.0:1 on white, 6.4:1 on canvas, 5.9:1 on muted */
+  --accent: #fab24d; /* ink on it: 9.0:1 */
+  --accent-foreground: #0f2233;
+  --destructive: #b3261e; /* 6.5:1 on white */
+  --border: #d5dde5;
+  --input: #7b8a98; /* control outline, 3.5:1 on white */
   --ring: #00578b;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --shadow-card: 0 1px 2px rgb(15 34 51 / 0.06), 0 4px 16px rgb(15 34 51 / 0.05);
+  --bar: rgb(255 255 255 / 0.82);
+  --chart-1: #00578b;
+  --chart-2: #fab24d;
+  --chart-3: #4a5b6a;
+  --chart-4: #7fb3d5;
+  --chart-5: #0f2233;
+  --radius: 0.75rem;
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--muted);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+/* Dark appearance follows the device setting. Night sky over the same mountain. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0b141c;
+    --foreground: #eef3f7; /* 16.4:1 on canvas */
+    --card: #15212c;
+    --card-foreground: #eef3f7;
+    --popover: #1a2835;
+    --popover-foreground: #eef3f7;
+    --primary: #6cbcec; /* 7.6:1 on card. Ink on it: 8.6:1 */
+    --primary-foreground: #06202f;
+    --secondary: #223342;
+    --secondary-foreground: #eef3f7;
+    --muted: #1d2c39;
+    --muted-foreground: #a7b7c4; /* 7.6:1 on card, 6.8:1 on muted */
+    --accent: #fab24d;
+    --accent-foreground: #0f2233;
+    --destructive: #ff9d94; /* 7.9:1 on card */
+    --border: #2b3c4b;
+    --input: #71859a; /* 4.3:1 on card */
+    --ring: #6cbcec;
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.06);
+    --bar: rgb(11 20 28 / 0.8);
+    --chart-1: #6cbcec;
+    --chart-3: #a7b7c4;
+    --chart-5: #eef3f7;
+  }
 }
 
 @layer base {
@@ -126,6 +128,29 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "ss01", "cv11";
+    accent-color: var(--primary);
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  p,
+  li {
+    text-wrap: pretty;
+  }
+  /* A finger needs 44 pixels. A mouse pointer does not. */
+  @media (pointer: coarse) {
+    button,
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    summary,
+    [role="button"] {
+      min-height: 2.75rem;
+    }
   }
   html {
     @apply font-sans;
@@ -181,4 +206,23 @@
   overflow-x: auto;
   overflow-y: hidden;
   padding: 0.2em 0;
+}
+
+/* A grouped surface: the one container style for sections, lists and forms. */
+.surface {
+  background: var(--card);
+  color: var(--card-foreground);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+}
+
+/* Motion is short and optional. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

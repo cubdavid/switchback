@@ -25,7 +25,7 @@ export function ScormExport({ href, published, what, points }: Props) {
       ) : (
         <p className="text-sm">Publish the {what} first. Then download the package.</p>
       )}
-      <details className="rounded-lg border bg-card px-3 py-2 text-sm">
+      <details className="surface px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium">Steps in Canvas</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           <li>Download the package. Leave the file zipped.</li>

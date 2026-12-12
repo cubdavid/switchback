@@ -76,6 +76,15 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   `src/components/data/` and `/dashboard/data`: learner record search and deletion.
   `/privacy`: the public privacy notice. `LAUNCH.md`: the owner's launch checklist.
   `.github/workflows/keep-alive.yml`: daily call to `/api/health`.
+- `src/lib/lesson/transfer.ts`: the lesson file (export and import, content only, tested).
+  `src/server/lesson-transfer.ts` and `/dashboard/lessons/[id]/export`, `/dashboard/lessons/import`.
+- `src/lib/dashboard/folders.ts`: open and closed folder state (tested).
+  `src/components/dashboard/dashboard-view.tsx`: accordion folders, drag and drop, More menus.
+- `src/lib/editor/autosave.ts` (tested) and `src/components/editor/use-auto-save.ts`: editor
+  auto-save and its status line.
+- `src/components/site-header.tsx`: `InstructorHeader` (every `/dashboard/*` page) and
+  `SiteHeader` (public and learner pages). Both carry the Dashboard button for an instructor.
+  `src/app/globals.css`: design tokens, light and dark. `src/components/ui/menu.tsx`: menus.
 - `src/lib/player/transcript.ts`: caption line and transcript logic (tested).
   `src/components/player/transcript-panel.tsx`: the UI, under the video.
 - `e2e/a11y.spec.ts`: axe on every screen plus a 320 pixel reflow check. Add each new screen to it.
@@ -97,6 +106,10 @@ Product
   Interactions show in the side panel (below the player on phones) while the video is paused.
 - Blocking skip-ahead is best-effort (detect a forward seek past the furthest point watched and
   seek back). Label it "best-effort" in the settings UI.
+- Design: colors come from the tokens in `globals.css`, never a raw hex in a component. Blue
+  (`primary`) is for actions, yellow (`accent`) marks the current place. Every new screen must
+  read in light and dark. Every instructor page uses `InstructorHeader`. Every drag action needs
+  a menu or button path.
 - WCAG 2.1 AA on every screen, built in as each screen is written: keyboard access, visible focus,
   labels, live-region announcements, 4.5:1 text contrast.
 
@@ -129,6 +142,9 @@ Data and safety
 - The backup file never holds secrets (tokens, keys, sessions, copy links) and only the signed-in
   instructor's own data. Learner deletion removes only work on the instructor's own lessons and
   Trails, and the `Learner` row only when no other instructor holds work from that learner.
+- A lesson file never holds learner data, row IDs or secrets. An import passes the same checks as
+  the editor (`validateClip`, `validateInteraction`, `parseLessonSettings`) and always makes a
+  draft owned by the signed-in instructor.
 - Keep `/privacy` true. Change the page in the same commit as any change to what is stored about
   learners or who sees it.
 - Addresses an instructor types for an LMS must pass `isPublicHost` (`src/lib/lti/lti.ts`) before

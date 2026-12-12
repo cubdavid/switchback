@@ -27,7 +27,7 @@ async function Copy({ params }: { params: Promise<{ token: string }> }) {
         <p>This copy link is not valid or was turned off. Ask the owner for a new one.</p>
       ) : (
         <>
-          <div className="rounded-lg border bg-card p-4">
+          <div className="surface p-4">
             <h2 className="text-lg font-medium">{lesson.title}</h2>
             {lesson.description && <p className="text-muted-foreground">{lesson.description}</p>}
             <p className="mt-2 text-sm text-muted-foreground">

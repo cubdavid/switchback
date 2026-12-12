@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import "katex/dist/katex.min.css";
 import { currentInstructor } from "@/auth";
-import { SiteHeader } from "@/components/site-header";
+import { InstructorHeader } from "@/components/site-header";
 import { TrailEditor } from "@/components/trail/trail-editor";
 import { getCanvasStatus, listSends } from "@/server/canvas";
 import { getEditorTrail, getTrailGrades } from "@/server/trails";
@@ -39,7 +39,7 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
 export default function EditTrailPage({ params }: PageProps<"/dashboard/trails/[id]">) {
   return (
     <>
-      <SiteHeader />
+      <InstructorHeader />
       <Suspense
         fallback={
           <main id="main" className="p-8 text-muted-foreground">

@@ -47,7 +47,7 @@ test.describe.serial("Send to Canvas", () => {
     expect(await page.content()).not.toContain(FAKE_CANVAS_TOKEN);
 
     // Send the lesson as a graded activity into a module.
-    await page.getByRole("link", { name: "Back to the dashboard" }).click();
+    await page.getByRole("link", { name: "Dashboard", exact: true }).click();
     await page.getByRole("link", { name: "E2E Canvas lesson", exact: true }).click();
     await page.getByRole("button", { name: "Share", exact: true }).click();
     await main(page).getByRole("button", { name: "Send to Canvas" }).click();
@@ -131,7 +131,7 @@ test.describe.serial("Send to Canvas", () => {
     await expect(page.getByTestId("canvas-connected")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Connect Canvas" })).toBeVisible();
 
-    await page.getByRole("link", { name: "Back to the dashboard" }).click();
+    await page.getByRole("link", { name: "Dashboard", exact: true }).click();
     await page.getByRole("link", { name: "E2E Canvas lesson", exact: true }).click();
     await page.getByRole("button", { name: "Share", exact: true }).click();
     await expect(main(page).getByRole("link", { name: "Connect your Canvas account" })).toBeVisible();

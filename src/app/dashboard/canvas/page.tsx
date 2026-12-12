@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { currentInstructor } from "@/auth";
 import { CanvasConnect } from "@/components/canvas/canvas-connect";
-import { SiteHeader } from "@/components/site-header";
+import { InstructorHeader } from "@/components/site-header";
 import { getCanvasStatus } from "@/server/canvas";
 
 export const metadata: Metadata = { title: "Canvas connection" };
@@ -15,9 +14,6 @@ async function Connection() {
   const status = await getCanvasStatus(instructor);
   return (
     <main id="main" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-10">
-      <Link href="/dashboard" className="text-sm underline underline-offset-4">
-        Back to the dashboard
-      </Link>
       <h1 className="text-3xl font-semibold tracking-tight">Canvas connection</h1>
       <p className="max-w-2xl text-sm">
         With a Canvas access token, Switchback places a lesson or Trail in your course as a page, adds a
@@ -31,7 +27,7 @@ async function Connection() {
 export default function CanvasPage() {
   return (
     <>
-      <SiteHeader />
+      <InstructorHeader place="canvas" />
       <Suspense
         fallback={
           <main id="main" className="p-8 text-muted-foreground">

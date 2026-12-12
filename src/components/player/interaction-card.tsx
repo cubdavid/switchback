@@ -276,7 +276,7 @@ function Body(p: BodyProps) {
           {body.choices.map((choice) => (
             <label
               key={choice.id}
-              className="flex cursor-pointer items-start gap-3 rounded-lg border bg-card px-3 py-2.5 text-sm has-checked:border-primary has-checked:bg-secondary has-disabled:cursor-default"
+              className="flex cursor-pointer items-start gap-3 surface px-3 py-2.5 text-sm has-checked:border-primary has-checked:bg-secondary has-disabled:cursor-default"
             >
               <input
                 type="radio"
@@ -297,7 +297,7 @@ function Body(p: BodyProps) {
           {body.choices.map((choice) => (
             <label
               key={choice.id}
-              className="flex cursor-pointer items-start gap-3 rounded-lg border bg-card px-3 py-2.5 text-sm has-checked:border-primary has-checked:bg-secondary has-disabled:cursor-default"
+              className="flex cursor-pointer items-start gap-3 surface px-3 py-2.5 text-sm has-checked:border-primary has-checked:bg-secondary has-disabled:cursor-default"
             >
               <input
                 type="checkbox"
@@ -372,7 +372,7 @@ function Body(p: BodyProps) {
             title={body.title}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             referrerPolicy="no-referrer"
-            className="h-80 w-full rounded-lg border bg-card"
+            className="h-80 w-full surface"
           />
           <a
             href={body.url}
@@ -538,7 +538,7 @@ export function Discussion({ interactionId, api }: { interactionId: string; api:
         {top.length > 0 && (
           <ul className="flex flex-col gap-3">
             {top.map((x) => (
-              <li key={x.id} className="rounded-lg border bg-card px-3 py-2.5">
+              <li key={x.id} className="surface px-3 py-2.5">
                 <ul className="flex flex-col gap-3">
                   {postView(x, false)}
                   {repliesTo(x.id).map((r) => postView(r, true))}

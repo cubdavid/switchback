@@ -17,7 +17,7 @@ export function LtiSync({ target, info }: Props) {
   if (info.links === 0) return null;
 
   return (
-    <section aria-labelledby="lti-sync" className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+    <section aria-labelledby="lti-sync" className="flex flex-col gap-3 surface p-4">
       <h2 id="lti-sync" className="text-lg font-semibold">
         Scores in your LMS (LTI)
       </h2>

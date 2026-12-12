@@ -622,10 +622,7 @@ export function LessonPlayer({ lesson, visitor, fakePlayer, trail }: Props) {
         )}
       </div>
 
-      <aside
-        aria-label="Lesson panel"
-        className="flex min-w-0 flex-col gap-5 rounded-lg border bg-card p-4 lg:order-1"
-      >
+      <aside aria-label="Lesson panel" className="flex min-w-0 flex-col gap-5 surface p-4 lg:order-1">
         <div role="status" aria-live="polite" className="sr-only" data-testid="announcer">
           {announcement}
         </div>

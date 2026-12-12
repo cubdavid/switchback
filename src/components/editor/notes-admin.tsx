@@ -27,10 +27,10 @@ type Props = { lessonId: string; aiReady: boolean; aiLimit: number; manyClips: b
 
 const OOPS = "Something went wrong. Check your connection and try again.";
 const fieldClass =
-  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const selectClass =
-  "h-8 max-w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
-const card = "flex flex-col gap-3 rounded-lg border bg-card p-4";
+  "h-9 max-w-full rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+const card = "flex flex-col gap-3 surface p-4";
 
 export function NotesAdmin({ lessonId, aiReady, aiLimit, manyClips }: Props) {
   const id = useId();
@@ -210,7 +210,7 @@ export function NotesAdmin({ lessonId, aiReady, aiLimit, manyClips }: Props) {
   return (
     <div className="flex flex-col gap-5" data-testid="notes-admin">
       {!data.enabled && (
-        <p className="rounded-md border bg-card px-3 py-2 text-sm">
+        <p className="surface px-3 py-2 text-sm">
           Class notes are off for this lesson. Turn them on under Settings, in the Class notes box.
         </p>
       )}

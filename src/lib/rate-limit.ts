@@ -25,6 +25,8 @@ export const RULES = {
   discussionPost: { limit: 20, windowSec: 60, floodGuard: false },
   /** Backup downloads by one instructor */
   backup: { limit: 6, windowSec: 3600, floodGuard: false },
+  /** Lesson file imports by one instructor */
+  importLesson: { limit: 60, windowSec: 3600, floodGuard: false },
   /** Learner record deletions by one instructor */
   deleteLearner: { limit: 60, windowSec: 3600, floodGuard: false },
 } as const satisfies Record<string, Rule>;

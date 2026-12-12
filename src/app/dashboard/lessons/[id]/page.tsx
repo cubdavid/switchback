@@ -6,7 +6,7 @@ import "katex/dist/katex.min.css";
 import { currentInstructor } from "@/auth";
 import { LessonEditor } from "@/components/editor/lesson-editor";
 import { QuestionSetEditor } from "@/components/editor/question-set-editor";
-import { SiteHeader } from "@/components/site-header";
+import { InstructorHeader } from "@/components/site-header";
 import { aiConfigured, dailyLimit, listDrafts } from "@/server/ai-drafts";
 import { getCanvasStatus, listSends } from "@/server/canvas";
 import { getEditorLesson } from "@/server/editor";
@@ -58,7 +58,7 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
 export default function EditLessonPage({ params }: PageProps<"/dashboard/lessons/[id]">) {
   return (
     <>
-      <SiteHeader />
+      <InstructorHeader />
       <Suspense
         fallback={
           <main id="main" className="p-8 text-muted-foreground">

@@ -101,7 +101,7 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
           </li>
           <li>The admin sends you the client ID.</li>
         </ol>
-        <dl className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm">
+        <dl className="flex flex-col gap-3 surface p-4 text-sm">
           {addresses.map(([label, value]) => (
             <div key={label} className="flex flex-col gap-0.5">
               <dt className="font-medium">{label}</dt>
@@ -124,7 +124,7 @@ export function LtiSetup({ status, origin, signInEmail }: Props) {
               <li
                 key={platform.id}
                 data-testid="lti-platform"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 surface p-4 text-sm"
               >
                 <div className="flex flex-col gap-0.5">
                   <span className="font-medium">

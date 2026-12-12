@@ -1,15 +1,16 @@
 "use client";
 
+import type { SaveState } from "@/lib/editor/autosave";
+import { type SaveResult, useAutoSave } from "./use-auto-save";
 import { notesScored, targetText } from "@/lib/notes/notes";
 import { useId, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EditorLesson } from "@/lib/editor/types";
 import type { LessonSettings } from "@/lib/lesson/settings";
 
 const fieldClass =
-  "rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /** Turns a stored ISO time into the value a datetime-local field expects (local time). */
 function toLocalInput(iso: string | null): string {
@@ -47,16 +48,21 @@ const TOGGLES: { key: keyof LessonSettings; label: string; help: string }[] = [
 type Props = {
   lesson: EditorLesson;
   busy: boolean;
-  onSave: (input: {
-    title: string;
-    description: string;
-    folderId: string | null;
-    dueAt: string | null;
-    settings: LessonSettings;
-  }) => void;
+  /** Settings save themselves a moment after each change. */
+  autoSave: (input: SettingsInput) => Promise<SaveResult>;
+  onSaveState: (state: SaveState) => void;
+  registerFlush?: (flush: () => Promise<boolean>) => () => void;
 };
 
-export function SettingsPanel({ lesson, busy, onSave }: Props) {
+export type SettingsInput = {
+  title: string;
+  description: string;
+  folderId: string | null;
+  dueAt: string | null;
+  settings: LessonSettings;
+};
+
+export function SettingsPanel({ lesson, autoSave, onSaveState, registerFlush }: Props) {
   const id = useId();
   const [title, setTitle] = useState(lesson.title);
   const [description, setDescription] = useState(lesson.description);
@@ -64,20 +70,25 @@ export function SettingsPanel({ lesson, busy, onSave }: Props) {
   const [due, setDue] = useState(() => toLocalInput(lesson.dueAt));
   const [settings, setSettings] = useState(lesson.settings);
 
+  const date = due ? new Date(due) : null;
+  const { flush } = useAutoSave<SettingsInput>(
+    {
+      title,
+      description,
+      folderId: folderId || null,
+      dueAt: date && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
+      settings,
+    },
+    { enabled: true, save: autoSave, onState: onSaveState, register: registerFlush },
+  );
+
   return (
     <form
       className="flex max-w-2xl flex-col gap-5"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        const date = due ? new Date(due) : null;
-        onSave({
-          title,
-          description,
-          folderId: folderId || null,
-          dueAt: date && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
-          settings,
-        });
+        void flush();
       }}
     >
       <h2 className="text-lg font-semibold">Lesson settings</h2>
@@ -201,9 +212,7 @@ export function SettingsPanel({ lesson, busy, onSave }: Props) {
           </div>
         )}
       </fieldset>
-      <Button type="submit" className="self-start" disabled={busy}>
-        Save settings
-      </Button>
+      <p className="text-sm text-muted-foreground">Settings save by themselves. The status is at the top.</p>
     </form>
   );
 }

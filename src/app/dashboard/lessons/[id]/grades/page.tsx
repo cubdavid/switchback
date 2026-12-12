@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import "katex/dist/katex.min.css";
 import { currentInstructor } from "@/auth";
 import { GradebookView } from "@/components/gradebook/gradebook-view";
-import { SiteHeader } from "@/components/site-header";
+import { InstructorHeader } from "@/components/site-header";
 import { CanvasSends } from "@/components/canvas/send-to-canvas";
 import { LtiSync } from "@/components/lti/lti-sync";
 import { getCanvasStatus, listSends } from "@/server/canvas";
@@ -38,7 +38,7 @@ async function Grades({ params }: { params: Promise<{ id: string }> }) {
 export default function GradesPage({ params }: PageProps<"/dashboard/lessons/[id]/grades">) {
   return (
     <>
-      <SiteHeader />
+      <InstructorHeader />
       <Suspense
         fallback={
           <main id="main" className="p-8 text-muted-foreground">

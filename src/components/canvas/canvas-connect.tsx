@@ -18,19 +18,12 @@ export function CanvasConnect({ status }: Props) {
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <p
-        role="status"
-        aria-live="polite"
-        className={notice ? "rounded-md border bg-card px-3 py-2 text-sm" : "sr-only"}
-      >
+      <p role="status" aria-live="polite" className={notice ? "surface px-3 py-2 text-sm" : "sr-only"}>
         {notice}
       </p>
 
       {status && (
-        <section
-          aria-labelledby="canvas-current"
-          className="flex flex-col gap-3 rounded-lg border bg-card p-4"
-        >
+        <section aria-labelledby="canvas-current" className="flex flex-col gap-3 surface p-4">
           <h2 id="canvas-current" className="text-lg font-semibold">
             Connected
           </h2>

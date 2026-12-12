@@ -59,7 +59,7 @@ export function LearnerRecords() {
   }
 
   return (
-    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-4 surface p-4">
       <h2 id={`${id}-h`} ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
         Delete a learner record
       </h2>

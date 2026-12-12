@@ -25,7 +25,7 @@ const KIND_LABEL: Record<string, string> = {
   REFLECTION: "Reflection section",
 };
 const selectClass =
-  "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const UNSAVED = "You have unsaved changes to this question. Discard them?";
 
 export function QuestionSetEditor({ initial }: { initial: EditorLesson }) {
@@ -94,12 +94,11 @@ export function QuestionSetEditor({ initial }: { initial: EditorLesson }) {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <Link
-            href={trail ? `/dashboard/trails/${trail.id}` : "/dashboard"}
-            className="text-sm underline underline-offset-4"
-          >
-            {trail ? `Back to the Trail “${trail.title}”` : "Back to your dashboard"}
-          </Link>
+          {trail && (
+            <Link href={`/dashboard/trails/${trail.id}`} className="text-sm underline underline-offset-4">
+              Back to the Trail “{trail.title}”
+            </Link>
+          )}
           <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
           <p className="text-sm text-muted-foreground">
             {KIND_LABEL[trail?.legType ?? ""] ?? "Questions"} · {items.length}{" "}
@@ -257,7 +256,7 @@ export function QuestionSetEditor({ initial }: { initial: EditorLesson }) {
 
         <section aria-label="Question details" className="flex flex-col gap-4">
           {editing ? (
-            <div className="rounded-lg border bg-card p-4">
+            <div className="surface p-4">
               <InteractionForm
                 key={editing.key}
                 initial={editing.draft}

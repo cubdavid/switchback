@@ -21,7 +21,7 @@ function seconds(h: string | undefined, m: string, s: string, ms: string): numbe
 }
 
 /** Removes caption markup (<i>, <v Speaker>, <00:01.000>, {\an8}) and decodes a few entities. */
-function cleanText(text: string): string {
+export function cleanText(text: string): string {
   return text
     .replace(/<[^>]*>/g, "")
     .replace(/\{\\[^}]*\}/g, "")
