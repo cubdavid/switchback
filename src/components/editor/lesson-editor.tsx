@@ -1,5 +1,7 @@
 "use client";
 
+import { hasUnsaved, SAVED, type SaveState, saveStatusText, worstState } from "@/lib/editor/autosave";
+import type { SaveResult } from "./use-auto-save";
 import { thenFocusMain } from "@/lib/focus";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -49,7 +51,7 @@ const SECTIONS = [
 type Section = (typeof SECTIONS)[number]["key"];
 
 const selectClass =
-  "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const UNSAVED = "You have unsaved changes to this interaction. Discard them?";
 
 type Props = {
@@ -74,6 +76,31 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState<number | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
+
+  // Auto-save: one status line for the three parts that save themselves.
+  const [saves, setSaves] = useState<Record<"settings" | "clip" | "interaction", SaveState>>({
+    settings: SAVED,
+    clip: SAVED,
+    interaction: SAVED,
+  });
+  const saveState = worstState(Object.values(saves));
+  const unsavedRef = useRef(false);
+  useEffect(() => {
+    unsavedRef.current = hasUnsaved(Object.values(saves));
+  });
+  const flushFormRef = useRef<(() => Promise<void>) | null>(null);
+  const removedRef = useRef(new Set<string>());
+  const track = (part: keyof typeof saves) => (state: SaveState) =>
+    setSaves((old) =>
+      old[part].kind === state.kind && state.kind !== "error" ? old : { ...old, [part]: state },
+    );
+  /** Saves without touching focus or the open form. The fresh lesson updates the lists. */
+  const quiet = async (work: () => Promise<LessonResult>): Promise<SaveResult> => {
+    const result = await work();
+    if (!result.ok) return result;
+    setLesson(result.lesson);
+    return { ok: true };
+  };
 
   const dirtyRef = useRef(false);
   const keyRef = useRef(0);
@@ -122,7 +149,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
   // Warn before a reload or a closed tab throws away an unsaved interaction.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (dirtyRef.current) event.preventDefault();
+      if (dirtyRef.current || unsavedRef.current) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
@@ -214,7 +241,11 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
     if (editing?.draft.id === id && !canLeave()) return;
     const reopen = editing?.draft.id === id;
     run(
-      () => moveInteraction(lesson.id, id, seconds),
+      async () => {
+        // A change still waiting to save goes first, so it does not undo the move.
+        if (reopen) await flushFormRef.current?.();
+        return moveInteraction(lesson.id, id, seconds);
+      },
       `Moved to ${formatTimestamp(seconds)}.`,
       (fresh) => {
         if (reopen) open(fresh.interactions.find((i) => i.id === id) ?? null);
@@ -258,6 +289,24 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
             Back to your lessons
           </Link>
           <h1 className="text-2xl font-semibold tracking-tight">{lesson.title}</h1>
+          <p
+            role="status"
+            data-testid="save-status"
+            data-state={saveState.kind}
+            className="flex items-center gap-1.5 text-sm text-muted-foreground data-[state=error]:font-medium data-[state=error]:text-destructive"
+          >
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full ${
+                saveState.kind === "saved"
+                  ? "bg-primary"
+                  : saveState.kind === "error"
+                    ? "bg-destructive"
+                    : "bg-accent"
+              }`}
+            />
+            {saveStatusText(saveState)}
+          </p>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant={lesson.status === "PUBLISHED" ? "default" : "secondary"}>
               {lesson.status === "PUBLISHED" ? "Published" : "Draft"}
@@ -284,6 +333,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
               if (!canLeave()) return;
               dirtyRef.current = false;
               startTransition(async () => {
+                await flushFormRef.current?.();
                 const result = await previewLesson(lesson.id);
                 if (result && !result.ok) setError(result.error);
               });
@@ -334,7 +384,8 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
         <SettingsPanel
           lesson={lesson}
           busy={pending}
-          onSave={(input) => run(() => saveLesson(lesson.id, input), "Settings saved.")}
+          autoSave={(input) => quiet(() => saveLesson(lesson.id, input))}
+          onSaveState={track("settings")}
         />
       )}
 
@@ -553,7 +604,7 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
               )}
 
               {editing && (
-                <div className="rounded-lg border bg-card p-4">
+                <div className="surface p-4">
                   <InteractionForm
                     key={editing.key}
                     initial={editing.draft}
@@ -566,8 +617,15 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                     getVideoTime={getVideoTime}
                     headingRef={headingRef}
                     onDirty={() => {
-                      dirtyRef.current = true;
+                      // A saved question saves itself. Only a new one can be lost.
+                      if (!editing.draft.id) dirtyRef.current = true;
                     }}
+                    autoSave={async (draft) => {
+                      if (draft.id && removedRef.current.has(draft.id)) return { ok: true };
+                      return quiet(() => saveInteraction(lesson.id, draft));
+                    }}
+                    onSaveState={track("interaction")}
+                    flushRef={flushFormRef}
                     onCancel={() => {
                       if (!canLeave()) return;
                       open(null);
@@ -593,6 +651,8 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                         ? () => {
                             const id = editing.draft.id;
                             if (!id || !window.confirm("Remove this interaction from the lesson?")) return;
+                            removedRef.current.add(id);
+                            track("interaction")(SAVED);
                             run(
                               () => removeInteraction(lesson.id, id),
                               "Interaction removed.",
@@ -634,12 +694,13 @@ export function LessonEditor({ initial, fakePlayer, origin, canvas, ai }: Props)
                 onMove={move}
               />
               <ClipPanel
-                key={`${clip.id}:${clip.startSec}:${clip.endSec}:${JSON.stringify(clip.skipSegments)}:${clip.title}`}
+                key={clip.id}
                 clip={clip}
                 duration={duration}
                 busy={pending}
                 getVideoTime={getVideoTime}
-                onSave={(input) => run(() => saveClip(lesson.id, clip.id, input), "Trim and skips saved.")}
+                autoSave={(input) => quiet(() => saveClip(lesson.id, clip.id, input))}
+                onSaveState={track("clip")}
                 onAddCaptions={(input) =>
                   run(() => addCaptions(lesson.id, clip.id, input), "Captions uploaded.")
                 }

@@ -44,10 +44,7 @@ export function TrailJoin({
 
   if (learnerName) {
     return (
-      <section
-        aria-labelledby="join-heading"
-        className="flex max-w-md flex-col gap-3 rounded-lg border bg-card p-4"
-      >
+      <section aria-labelledby="join-heading" className="flex max-w-md flex-col gap-3 surface p-4">
         <h2 id="join-heading" className="text-base font-semibold">
           Welcome back, {learnerName}
         </h2>
@@ -80,10 +77,7 @@ export function TrailJoin({
   }
 
   return (
-    <section
-      aria-labelledby="join-heading"
-      className="flex max-w-md flex-col gap-3 rounded-lg border bg-card p-4"
-    >
+    <section aria-labelledby="join-heading" className="flex max-w-md flex-col gap-3 surface p-4">
       <h2 id="join-heading" className="text-base font-semibold">
         Start the Trail
       </h2>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import type { SaveState } from "@/lib/editor/autosave";
+import { type SaveResult, useAutoSave } from "./use-auto-save";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +16,7 @@ import { RichTextEditor } from "./rich-text-editor";
 import { TimeField } from "./time-field";
 
 const fieldClass =
-  "rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const selectClass = `${fieldClass} h-8 py-0`;
 
 type Choice = { id: string; html: string; correct?: boolean; feedback?: string; jumpTo?: JumpTarget };
@@ -29,6 +31,14 @@ type Props = {
   getVideoTime: () => number | null;
   onDirty: () => void;
   onSave: (draft: InteractionDraft) => void;
+  /**
+   * When given, a saved question saves itself a moment after each change and shows no Save
+   * button. A new question still needs "Add to lesson" once.
+   */
+  autoSave?: (draft: InteractionDraft) => Promise<SaveResult>;
+  onSaveState?: (state: SaveState) => void;
+  /** The editor calls this before it moves on, so the last change is sent first. */
+  flushRef?: React.RefObject<(() => Promise<void>) | null>;
   onRemove: (() => void) | null;
   onCancel: () => void;
   headingRef: React.Ref<HTMLHeadingElement>;
@@ -90,16 +100,37 @@ export function InteractionForm(props: Props) {
   const setChoice = (index: number, patch: Partial<Choice>) =>
     setChoices((config.choices ?? []).map((c, i) => (i === index ? { ...c, ...patch } : c)));
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
+  /** The question as the server stores it. */
+  const toSave = (): InteractionDraft => {
     if (type === "FILL_BLANK") {
       const built = fillBlankFromBrackets(blankText, {
         caseSensitive,
         partialCredit: config.partialCredit ?? true,
       });
-      return onSave(convertPlain({ ...draft, config: built }, plainToHtml));
+      return convertPlain({ ...draft, config: built }, plainToHtml);
     }
-    onSave(convertPlain(draft, plainToHtml));
+    return convertPlain(draft, plainToHtml);
+  };
+
+  const auto = Boolean(props.autoSave && draft.id);
+  const { flush } = useAutoSave(toSave(), {
+    enabled: auto,
+    save: (value) => (props.autoSave ? props.autoSave(value) : Promise.resolve({ ok: true })),
+    onState: (state) => props.onSaveState?.(state),
+  });
+  const { flushRef } = props;
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = flush;
+    return () => {
+      flushRef.current = null;
+    };
+  }, [flush, flushRef]);
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (auto) return void flush();
+    onSave(toSave());
   }
 
   return (
@@ -157,7 +188,7 @@ export function InteractionForm(props: Props) {
           {(config.choices ?? []).map((choice, index) => {
             const n = index + 1;
             return (
-              <div key={choice.id} className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+              <div key={choice.id} className="flex flex-col gap-2 surface p-3">
                 <div className="flex items-start gap-3">
                   {type !== "POLL" && (
                     <label className="mt-1.5 flex shrink-0 items-center gap-1.5 text-sm">
@@ -461,9 +492,16 @@ export function InteractionForm(props: Props) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving…" : draft.id ? "Save changes" : "Add to lesson"}
-        </Button>
+        {!auto && (
+          <Button type="submit" disabled={saving}>
+            {saving ? "Saving…" : draft.id ? "Save changes" : "Add to lesson"}
+          </Button>
+        )}
+        {auto && (
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Done
+          </Button>
+        )}
         {onRemove && (
           <Button type="button" variant="destructive" disabled={saving} onClick={onRemove}>
             Remove from lesson

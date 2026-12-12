@@ -36,7 +36,7 @@ type Props = {
 const CAPTIONS_KEY = "switchback-captions";
 const POLL_MS = 300;
 const selectClass =
-  "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 function validLang(language: string): string | undefined {
   return /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language) ? language : undefined;
@@ -238,7 +238,7 @@ export function TranscriptPanel({
           id={`${id}-transcript`}
           hidden={!open}
           aria-labelledby={`${id}-heading`}
-          className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+          className="flex flex-col gap-3 surface p-4"
         >
           <h2 id={`${id}-heading`} className="text-lg font-semibold">
             Transcript

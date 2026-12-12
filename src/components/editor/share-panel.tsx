@@ -46,7 +46,7 @@ export function SharePanel({ lesson, origin, canvas, busy, onStatus, onCopyLink,
             : "This lesson is a draft. Only you open it. Publish when learners should see it."}
         </p>
         {missingCaptions > 0 && (
-          <p data-testid="captions-missing" className="rounded-md border bg-card px-3 py-2 text-sm">
+          <p data-testid="captions-missing" className="surface px-3 py-2 text-sm">
             {missingCaptions === lesson.clips.length
               ? "This lesson has no captions."
               : `${missingCaptions} of ${lesson.clips.length} video parts have no captions.`}{" "}
@@ -84,7 +84,7 @@ export function SharePanel({ lesson, origin, canvas, busy, onStatus, onCopyLink,
             id={`${id}-embed`}
             readOnly
             rows={5}
-            className="rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="rounded-lg border border-input bg-card px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={embed}
             onFocus={(e) => e.target.select()}
           />

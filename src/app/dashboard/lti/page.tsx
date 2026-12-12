@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { currentInstructor } from "@/auth";
 import { LtiSetup } from "@/components/lti/lti-setup";
-import { SiteHeader } from "@/components/site-header";
+import { InstructorHeader } from "@/components/site-header";
 import { getLtiStatus } from "@/server/lti";
 import { requestOrigin } from "@/server/scorm-export";
 
@@ -17,9 +16,6 @@ async function Connection() {
   const [status, list] = await Promise.all([getLtiStatus(instructor), headers()]);
   return (
     <main id="main" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-10">
-      <Link href="/dashboard" className="text-sm underline underline-offset-4">
-        Back to the dashboard
-      </Link>
       <h1 className="text-3xl font-semibold tracking-tight">LTI connection</h1>
       <p className="max-w-2xl text-sm">
         LTI makes Switchback a tool inside your LMS. Students open a lesson or Trail from the course with no
@@ -34,7 +30,7 @@ async function Connection() {
 export default function LtiPage() {
   return (
     <>
-      <SiteHeader />
+      <InstructorHeader place="lti" />
       <Suspense
         fallback={
           <main id="main" className="p-8 text-muted-foreground">

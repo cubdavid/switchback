@@ -53,7 +53,7 @@ export function TrailsSection({ trails }: { trails: DashboardTrail[] }) {
       {trails.length === 0 ? (
         <p className="text-muted-foreground">No Trails yet. Create your first one below.</p>
       ) : (
-        <ul className="divide-y rounded-lg border bg-card">
+        <ul className="divide-y surface">
           {trails.map((trail) => (
             <li key={trail.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">

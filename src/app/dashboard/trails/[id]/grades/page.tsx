@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { currentInstructor } from "@/auth";
-import { SiteHeader } from "@/components/site-header";
+import { InstructorHeader } from "@/components/site-header";
 import { percentText } from "@/lib/gradebook/summary";
 import { LEG_LABELS } from "@/lib/trail/schema";
 import { CanvasSends } from "@/components/canvas/send-to-canvas";
@@ -168,7 +168,7 @@ async function Grades({ params }: { params: Promise<{ id: string }> }) {
 export default function TrailGradesPage({ params }: PageProps<"/dashboard/trails/[id]/grades">) {
   return (
     <>
-      <SiteHeader />
+      <InstructorHeader />
       <Suspense
         fallback={
           <main id="main" className="p-8 text-muted-foreground">

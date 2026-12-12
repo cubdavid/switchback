@@ -26,7 +26,7 @@ type Props = {
 type Note = { kind: "ok" | "error"; text: string; details?: string[] };
 
 const areaClass =
-  "min-h-32 w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "min-h-32 w-full rounded-lg border border-input bg-card px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 function NoteLine({ note, testId }: { note: Note | null; testId: string }) {
   return (
@@ -229,7 +229,7 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
       </section>
 
       {!hasCaptions ? (
-        <p data-testid="ai-no-captions" className="rounded-md border bg-card px-3 py-2 text-sm">
+        <p data-testid="ai-no-captions" className="surface px-3 py-2 text-sm">
           This lesson has no captions yet. Open Build, upload a .vtt or .srt caption file for the video, then
           come back here.
         </p>
@@ -289,10 +289,7 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
           </section>
 
           {ai.ready && (
-            <section
-              aria-labelledby={`${id}-api`}
-              className="flex flex-col gap-3 rounded-lg border bg-card p-4"
-            >
+            <section aria-labelledby={`${id}-api`} className="flex flex-col gap-3 surface p-4">
               <h3 id={`${id}-api`} className="font-semibold">
                 2. Draft with one click
               </h3>
@@ -313,10 +310,7 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
             </section>
           )}
 
-          <section
-            aria-labelledby={`${id}-paste`}
-            className="flex flex-col gap-3 rounded-lg border bg-card p-4"
-          >
+          <section aria-labelledby={`${id}-paste`} className="flex flex-col gap-3 surface p-4">
             <h3 id={`${id}-paste`} className="font-semibold">
               {ai.ready ? "Or use your own Claude chat (free)" : "2. Use your own Claude chat (free)"}
             </h3>
@@ -403,7 +397,7 @@ export function AiDraftsPanel({ lesson, ai, onAdded }: Props) {
               const name = `draft ${index + 1}`;
               const gone = clipNumber(draft.clipId) === 0;
               return (
-                <li key={draft.id} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+                <li key={draft.id} className="flex flex-col gap-3 surface p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Draft {index + 1} · {INTERACTION_LABELS[draft.type]} ·{" "}
                     {gone

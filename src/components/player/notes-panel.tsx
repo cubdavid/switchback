@@ -27,9 +27,9 @@ type Props = {
 
 const REFRESH_MS = 30_000;
 const fieldClass =
-  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const selectClass =
-  "h-8 max-w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 max-w-full rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, onSeek }: Props) {
   const id = useId();
@@ -258,7 +258,7 @@ export function NotesPanel({ slug, clipPosition, manyClips, getToken, getTime, o
   return (
     <section
       aria-labelledby={`${id}-h`}
-      className="flex flex-col gap-4 rounded-lg border bg-card p-4"
+      className="flex flex-col gap-4 surface p-4"
       data-testid="notes-panel"
     >
       <div className="flex flex-col gap-1">

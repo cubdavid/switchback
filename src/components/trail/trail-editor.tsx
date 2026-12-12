@@ -23,9 +23,9 @@ import { LEG_LABELS, LEG_TYPES, type LegTypeName, QUESTION_LEGS } from "@/lib/tr
 import type { EditorLeg, EditorTrail, TrailResult } from "@/lib/trail/types";
 
 const selectClass =
-  "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const fieldClass =
-  "rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const UNSAVED = "You have unsaved changes to this section. Discard them?";
 
 /** One line under a section's title: what is inside and what is missing. */
@@ -255,7 +255,7 @@ export function TrailEditor({
             )}
 
             <form
-              className="flex flex-col gap-3 rounded-lg border bg-card p-3"
+              className="flex flex-col gap-3 surface p-3"
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
@@ -425,7 +425,7 @@ export function TrailEditor({
                 id={`${id}-embed`}
                 readOnly
                 rows={5}
-                className="rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="rounded-lg border border-input bg-card px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 value={embedCode(link, trail.title, 900)}
                 onFocus={(e) => e.target.select()}
               />
@@ -543,7 +543,7 @@ function LegForm({
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-lg border bg-card p-4"
+      className="flex flex-col gap-4 surface p-4"
       noValidate
       aria-labelledby={`${id}-heading`}
       onSubmit={(event) => {

@@ -20,7 +20,7 @@ const SECTIONS = [
 type Section = (typeof SECTIONS)[number]["key"];
 
 const fieldClass =
-  "rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const th = "px-3 py-2 text-left font-medium";
 const td = "px-3 py-2 align-top";
 
@@ -168,12 +168,7 @@ export function GradebookView({ initial }: { initial: Gradebook }) {
 
       {section === "learners" && book.learners.length > 0 && (
         <>
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Learner scores"
-            className="overflow-x-auto rounded-lg border bg-card"
-          >
+          <div tabIndex={0} role="region" aria-label="Learner scores" className="overflow-x-auto surface">
             <table className="w-full min-w-[720px] text-sm">
               <caption className="sr-only">
                 One row per learner. The score comes from the newest completed attempt.
@@ -285,7 +280,7 @@ function LearnerDetail({
   const isCounted = attempt === countedAttempt(learner);
 
   return (
-    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-4 surface p-4">
       <h2 id={`${id}-h`} ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
         Answers from {learner.name}
       </h2>
@@ -527,7 +522,7 @@ function Queue({ book, pending, grade }: { book: Gradebook; pending: boolean; gr
         Answers waiting for a grade
       </h2>
       {groups.map(({ interaction, number, items }) => (
-        <section key={interaction.id} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+        <section key={interaction.id} className="flex flex-col gap-3 surface p-4">
           <QuestionHead interaction={interaction} number={number} />
           <GradeAll
             interaction={interaction}
@@ -636,7 +631,7 @@ function Questions({ book }: { book: Gradebook }) {
           const stat = book.stats.find((s) => s.interactionId === interaction.id);
           if (!stat) return null;
           return (
-            <li key={interaction.id} className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+            <li key={interaction.id} className="flex flex-col gap-2 surface p-4">
               <QuestionHead interaction={interaction} number={index + 1} />
               <p className="text-sm">
                 {stat.answered} of {book.learners.length} answered.

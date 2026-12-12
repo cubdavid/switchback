@@ -18,7 +18,7 @@ import type { CanvasCourse, CanvasModule, CanvasSend } from "@/lib/canvas/canvas
 export type CanvasInfo = { connected: boolean; sends: CanvasSend[]; points: number };
 
 const selectClass =
-  "h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const alertClass = "rounded-md border border-destructive bg-card px-3 py-2 text-sm font-medium";
 const linkClass = "font-medium text-primary underline underline-offset-4";
 // A fixed time zone keeps the server and the browser on the same text.
@@ -131,7 +131,7 @@ export function SendToCanvas({ kind, targetId, published, canvas }: Props) {
         role="status"
         aria-live="polite"
         data-testid="canvas-notice"
-        className={notice ? "rounded-md border bg-card px-3 py-2 text-sm" : "sr-only"}
+        className={notice ? "surface px-3 py-2 text-sm" : "sr-only"}
       >
         {notice}
       </p>
@@ -160,7 +160,7 @@ export function SendToCanvas({ kind, targetId, published, canvas }: Props) {
         </>
       ) : (
         <form
-          className="flex flex-col gap-4 rounded-lg border bg-card p-4"
+          className="flex flex-col gap-4 surface p-4"
           onSubmit={(event) => {
             event.preventDefault();
             send();
@@ -343,11 +343,7 @@ export function CanvasSends({
       )}
       <ul className="flex flex-col gap-2">
         {shown.map((send) => (
-          <li
-            key={send.id}
-            data-testid="canvas-send"
-            className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm"
-          >
+          <li key={send.id} data-testid="canvas-send" className="flex flex-col gap-2 surface p-3 text-sm">
             <p>
               <span className="font-medium">{send.courseName}</span>
               {send.moduleName && `, module ${send.moduleName}`} · {send.assignmentId ? "Graded" : "Ungraded"}{" "}

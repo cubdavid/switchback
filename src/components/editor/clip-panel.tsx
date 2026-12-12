@@ -1,6 +1,8 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { SaveState } from "@/lib/editor/autosave";
+import { type SaveResult, useAutoSave } from "./use-auto-save";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,16 +16,20 @@ type Props = {
   duration: number | null;
   busy: boolean;
   getVideoTime: () => number | null;
-  onSave: (input: {
-    title: string;
-    startSec: number;
-    endSec: number | null;
-    durationSec: number | null;
-    skipSegments: SkipSegment[];
-  }) => void;
+  /** Trim, skips and the name save themselves a moment after each change. */
+  autoSave: (input: ClipInput) => Promise<SaveResult>;
+  onSaveState: (state: SaveState) => void;
   onAddCaptions: (input: { text: string; label: string; language: string }) => void;
   onRemoveCaptions: (trackId: string) => void;
   onError: (message: string) => void;
+};
+
+export type ClipInput = {
+  title: string;
+  startSec: number;
+  endSec: number | null;
+  durationSec: number | null;
+  skipSegments: SkipSegment[];
 };
 
 /** Trim, skipped parts and caption files for one video part. */
@@ -50,6 +56,20 @@ export function ClipPanel(props: Props) {
     if (fileRef.current) fileRef.current.value = "";
   }
 
+  // The video's length is not part of what triggers a save: it arrives from the player.
+  const durationRef = useRef(duration ?? clip.durationSec);
+  useEffect(() => {
+    durationRef.current = duration ?? clip.durationSec;
+  });
+  const { flush } = useAutoSave(
+    { title, startSec, endSec, skipSegments: skips.map(({ startSec, endSec }) => ({ startSec, endSec })) },
+    {
+      enabled: true,
+      save: (value) => props.autoSave({ ...value, durationSec: durationRef.current }),
+      onState: props.onSaveState,
+    },
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <form
@@ -57,13 +77,7 @@ export function ClipPanel(props: Props) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          props.onSave({
-            title,
-            startSec,
-            endSec,
-            durationSec: duration ?? clip.durationSec,
-            skipSegments: skips.map(({ startSec, endSec }) => ({ startSec, endSec })),
-          });
+          void flush();
         }}
       >
         <h3 className="text-base font-semibold">Trim and skip</h3>
@@ -100,7 +114,7 @@ export function ClipPanel(props: Props) {
             </p>
           )}
           {skips.map((skip, index) => (
-            <div key={skip.key} className="flex flex-wrap items-end gap-4 rounded-lg border bg-card p-3">
+            <div key={skip.key} className="flex flex-wrap items-end gap-4 surface p-3">
               <TimeField
                 label={`Skip ${index + 1} from`}
                 value={skip.startSec}
@@ -140,9 +154,6 @@ export function ClipPanel(props: Props) {
             Add a part to skip
           </Button>
         </fieldset>
-        <Button type="submit" className="self-start" disabled={busy}>
-          Save trim and skips
-        </Button>
       </form>
 
       <section aria-labelledby={`${id}-captions`} className="flex flex-col gap-3">
@@ -158,7 +169,7 @@ export function ClipPanel(props: Props) {
             {clip.captions.map((track) => (
               <li
                 key={track.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 surface px-3 py-2 text-sm"
               >
                 <span>
                   {track.label} ({track.language}), {track.cueCount} {track.cueCount === 1 ? "line" : "lines"}

@@ -148,10 +148,7 @@ async function Trail({ params, searchParams }: { params: Promise<{ slug: string 
               hrefOf={hrefOf}
             />
           ) : (
-            <section
-              aria-labelledby="overview-heading"
-              className="flex max-w-2xl flex-col gap-3 rounded-lg border bg-card p-4"
-            >
+            <section aria-labelledby="overview-heading" className="flex max-w-2xl flex-col gap-3 surface p-4">
               <h2 id="overview-heading" className="text-lg font-semibold">
                 {summary.complete ? "Trail complete" : "Trail overview"}
               </h2>
@@ -221,7 +218,7 @@ async function Leg({
     return (
       <section className="flex flex-col gap-3">
         {heading}
-        <p className="max-w-2xl rounded-lg border bg-card p-4 text-sm">
+        <p className="max-w-2xl surface p-4 text-sm">
           This section is locked. Finish the earlier sections first.
           {blockedBy && canOpen(blockedBy) && (
             <>
@@ -246,7 +243,7 @@ async function Leg({
     return (
       <section className="flex flex-col gap-3">
         {heading}
-        <p className="max-w-2xl rounded-lg border bg-card p-4 text-sm">
+        <p className="max-w-2xl surface p-4 text-sm">
           This section is not available right now. Your instructor has been working on it. Try the next
           section.
         </p>
@@ -260,7 +257,7 @@ async function Leg({
         {heading}
         <Rich
           html={renderRichText(parseTextContent(row.content).html)}
-          className="max-w-3xl rounded-lg border bg-card p-5 leading-relaxed"
+          className="max-w-3xl surface p-5 leading-relaxed"
         />
         {leg.done ? (
           <div className="flex flex-wrap items-center gap-3 text-sm">

@@ -13,6 +13,7 @@ async function signIn(page: Page) {
 }
 
 async function createLesson(page: Page, title: string) {
+  await page.getByRole("button", { name: "New lesson" }).click();
   await page.getByLabel("Lesson title").fill(title);
   await page.getByLabel("YouTube or Vimeo address").fill("https://youtu.be/dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Create lesson" }).click();
@@ -27,6 +28,7 @@ async function seekVideo(page: Page, seconds: number) {
 
 const alert = (page: Page) => page.locator("main").getByRole("alert");
 const notice = (page: Page) => page.getByTestId("editor-notice");
+const saveStatus = (page: Page) => page.getByTestId("save-status");
 
 test("an instructor builds, publishes and previews a lesson", async ({ page }) => {
   await signIn(page);
@@ -102,14 +104,21 @@ test("an instructor builds, publishes and previews a lesson", async ({ page }) =
   await page.getByRole("button", { name: "Add a part to skip" }).click();
   await page.getByLabel("Skip 1 from").fill("2:00");
   await page.getByLabel("Skip 1 to").fill("2:30");
-  await page.getByRole("button", { name: "Save trim and skips" }).click();
-  await expect(notice(page)).toContainText("Trim and skips saved.");
+  await page.getByLabel("Skip 1 to").blur();
+  // No Save button: the editor saves by itself and says so.
+  await expect(saveStatus(page)).toHaveText("All changes saved");
 
-  // A trim that cuts off an interaction is refused.
+  // A trim that cuts off an interaction is refused, and the status says why.
   await page.getByLabel("Stop playing at").fill("0:40");
-  await page.getByRole("button", { name: "Save trim and skips" }).click();
-  await expect(alert(page)).toBeVisible();
+  await page.getByLabel("Stop playing at").blur();
+  await expect(saveStatus(page)).toContainText("Not saved.");
   await page.getByLabel("Stop playing at").fill("5:00");
+  await page.getByLabel("Stop playing at").blur();
+  await expect(saveStatus(page)).toHaveText("All changes saved");
+  // The saved trim survives a reload.
+  await page.reload();
+  await expect(page.getByLabel("Start playing at")).toHaveValue("0:05");
+  await expect(page.getByLabel("Skip 1 from")).toHaveValue("2:00");
 
   // Captions.
   await page.getByLabel("Caption file").setInputFiles({
@@ -127,8 +136,7 @@ test("an instructor builds, publishes and previews a lesson", async ({ page }) =
   await expect(page.getByText(/best-effort on YouTube and Vimeo/).first()).toBeVisible();
   await page.getByLabel("Description (learners see this under the title)").fill("How water moves.");
   await page.getByLabel("Let learners skip ahead").check();
-  await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(notice(page)).toContainText("Settings saved.");
+  await expect(saveStatus(page)).toHaveText("All changes saved");
 
   // Share.
   await page.getByRole("button", { name: "Share", exact: true }).click();
@@ -167,6 +175,7 @@ test("an instructor builds, publishes and previews a lesson", async ({ page }) =
 });
 
 test("folders, copies, the colleague copy link and removal", async ({ page }) => {
+  test.setTimeout(120_000);
   await signIn(page);
   const stamp = Date.now();
   const title = `Soil horizons ${stamp}`;
@@ -186,25 +195,89 @@ test("folders, copies, the colleague copy link and removal", async ({ page }) =>
 
   // Folders on the dashboard.
   await page.goto("/dashboard");
+  await page.getByRole("button", { name: "New folder" }).click();
   await page.getByLabel("Folder name").fill(folder);
   await page.getByRole("button", { name: "Create folder" }).click();
   await expect(page.getByRole("heading", { name: folder })).toBeVisible();
-  await page.getByLabel(`Folder for ${title}`).first().selectOption({ label: folder });
-  await page
-    .getByRole("button", { name: `Move ${title}`, exact: true })
-    .first()
-    .click();
   const section = page.getByRole("region", { name: folder });
-  await expect(section.getByRole("link", { name: title, exact: true })).toBeVisible();
+  // Next.js keeps the page before this one hidden in the document, so look in the visible one.
+  const more = (name: string) =>
+    page
+      .locator("main:visible")
+      .getByRole("button", { name: `More for ${name}`, exact: true })
+      .first();
+
+  // Move with the menu (the keyboard and touch way).
+  await more(title).click();
+  await page.getByRole("menuitem", { name: folder, exact: true }).click();
+  await expect(section.getByRole("link", { name: title, exact: true })).toHaveCount(1);
+  await expect(page.getByTestId("dashboard-notice")).toContainText(`Moved ${title} to ${folder}.`);
+
+  // Move by dragging: the other copy of the lesson goes onto the folder.
+  const row = page
+    .getByRole("region", { name: "Not in a folder" })
+    .getByTestId("lesson-row")
+    .filter({ hasText: title });
+  // Real mouse steps: a browser starts a drag only after the pointer has moved a little.
+  // The test database holds lessons from many runs. A tall window shows the row and the folder at once.
+  await page.setViewportSize({ width: 1280, height: 30_000 });
+  await row.first().scrollIntoViewIfNeeded();
+  const from = (await row.first().boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + from.height / 2 - 10, { steps: 5 });
+  const to = (await section.boundingBox())!;
+  await page.mouse.move(to.x + to.width / 2, to.y + 24, { steps: 10 });
+  await page.mouse.up();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(section.getByRole("link", { name: title, exact: true })).toHaveCount(2);
+
+  // A folder closes and opens like an accordion, and the choice survives a reload.
+  const toggle = section.getByRole("button", { name: new RegExp(`^${folder}`) });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(section.getByRole("link", { name: title, exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(section.getByRole("link", { name: title, exact: true })).toHaveCount(2);
+
+  // Export a lesson to a file, then import the file as a new draft.
+  await more(title).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "Export to a file" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^soil-horizons-\d+\.switchback\.json$/);
+  const exported = await readFile(await download.path(), "utf8");
+  expect(JSON.parse(exported)).toMatchObject({ kind: "switchback-lesson", version: 1, lesson: { title } });
+  expect(exported).not.toMatch(/learner|shareSlug|copyToken|ownerId/i);
+  const renamed = exported.replace(title, `Imported ${title}`);
+  await page.getByTestId("import-file").setInputFiles({
+    name: "lesson.switchback.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(renamed),
+  });
+  await expect(page.getByRole("heading", { level: 1, name: `Imported ${title}` })).toBeVisible();
+  await expect(page.getByText("Draft", { exact: true }).first()).toBeVisible();
+  // A file that is not a lesson is refused with a plain message.
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your lessons" })).toBeVisible();
+  await page.getByTestId("import-file").setInputFiles({
+    name: "notes.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"hello":"world"}'),
+  });
+  await expect(alert(page)).toContainText("This is not a Switchback lesson file.");
 
   // Copy and remove.
-  await page
-    .getByRole("button", { name: `Copy ${title}` })
-    .first()
-    .click();
+  await more(title).click();
+  await page.getByRole("menuitem", { name: "Copy", exact: true }).click();
   await expect(page.getByRole("link", { name: `Copy of ${title}`, exact: true })).toBeVisible();
   page.on("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: `Remove Copy of ${title}` }).click();
+  await more(`Copy of ${title}`).click();
+  await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
   await expect(page.getByRole("link", { name: `Copy of ${title}`, exact: true })).toHaveCount(0);
 
   // A turned-off or made-up copy link shows a plain message.

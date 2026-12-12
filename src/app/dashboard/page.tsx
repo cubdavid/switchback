@@ -1,15 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { currentInstructor } from "@/auth";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { TrailsSection } from "@/components/dashboard/trails-section";
-import { SiteHeader } from "@/components/site-header";
-import { Button } from "@/components/ui/button";
+import { InstructorHeader } from "@/components/site-header";
 import { dashboardData } from "@/server/editor";
 import { dashboardTrails } from "@/server/trails";
-import { signOutAction } from "../signin/actions";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -31,22 +28,7 @@ async function Dashboard() {
 export default function DashboardPage() {
   return (
     <>
-      <SiteHeader>
-        <Link href="/dashboard/canvas" className="font-medium underline underline-offset-4">
-          Canvas connection
-        </Link>
-        <Link href="/dashboard/lti" className="font-medium underline underline-offset-4">
-          LTI connection
-        </Link>
-        <Link href="/dashboard/data" className="font-medium underline underline-offset-4">
-          Data and backup
-        </Link>
-        <form action={signOutAction}>
-          <Button type="submit" variant="outline" size="sm">
-            Sign out
-          </Button>
-        </form>
-      </SiteHeader>
+      <InstructorHeader place="dashboard" />
       <Suspense
         fallback={
           <main id="main" className="p-8 text-muted-foreground">

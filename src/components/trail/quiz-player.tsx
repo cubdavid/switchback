@@ -175,10 +175,7 @@ export function QuizPlayer({ slug, visitor, questionCount, points, nextHref, ove
 
   if (!session) {
     return (
-      <section
-        aria-labelledby="quiz-start"
-        className="flex max-w-2xl flex-col gap-3 rounded-lg border bg-card p-4"
-      >
+      <section aria-labelledby="quiz-start" className="flex max-w-2xl flex-col gap-3 surface p-4">
         {live}
         <h3 id="quiz-start" className="text-base font-semibold">
           Ready to start
@@ -206,10 +203,7 @@ export function QuizPlayer({ slug, visitor, questionCount, points, nextHref, ove
 
   if (session.attempt.completed) {
     return (
-      <section
-        aria-labelledby="quiz-done"
-        className="flex max-w-2xl flex-col gap-4 rounded-lg border bg-card p-4"
-      >
+      <section aria-labelledby="quiz-done" className="flex max-w-2xl flex-col gap-4 surface p-4">
         {live}
         <h3 id="quiz-done" ref={headingRef} tabIndex={-1} className="text-base font-semibold outline-none">
           Section complete
@@ -295,7 +289,7 @@ export function QuizPlayer({ slug, visitor, questionCount, points, nextHref, ove
   );
 
   return (
-    <div className="flex max-w-2xl flex-col gap-4 rounded-lg border bg-card p-4">
+    <div className="flex max-w-2xl flex-col gap-4 surface p-4">
       {live}
       {current ? (
         <>

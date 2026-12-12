@@ -77,7 +77,7 @@ export function RichTextEditor({ label, value, onChange, compact = false }: Prop
   });
 
   if (!editor) {
-    return <div className="min-h-16 rounded-lg border border-input bg-background" aria-hidden="true" />;
+    return <div className="min-h-16 rounded-lg border border-input bg-card" aria-hidden="true" />;
   }
 
   const chain = () => editor.chain().focus();
@@ -123,7 +123,7 @@ export function RichTextEditor({ label, value, onChange, compact = false }: Prop
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="rounded-lg border border-input bg-background focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+      <div className="rounded-lg border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
         <div
           role="toolbar"
           aria-label={`Formatting for ${label}`}
