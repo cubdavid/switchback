@@ -132,10 +132,18 @@ export function DashboardView({ data }: { data: DashboardData }) {
 
   const say = useCallback((text: string) => setNotice((old) => (old === text ? `${text} ` : text)), []);
 
+  // One action at a time. Menu items stay readable while one runs, so the guard lives here.
+  const busy = useRef(false);
   const run: Run = (work, done) => {
+    if (busy.current) return;
+    busy.current = true;
     setError(null);
     startTransition(async () => {
-      const result = await work().catch(() => ({ ok: false, error: OOPS }));
+      const result = await work()
+        .catch(() => ({ ok: false, error: OOPS }))
+        .finally(() => {
+          busy.current = false;
+        });
       // An action that redirects resolves with nothing.
       if (!result) return;
       if (!result.ok) setError(result.error ?? OOPS);
@@ -483,7 +491,6 @@ function Group({
               <MenuItem onClick={() => setRenaming(true)}>Rename</MenuItem>
               <MenuItem
                 destructive
-                disabled={pending}
                 onClick={() => {
                   if (
                     window.confirm(
@@ -558,7 +565,6 @@ function Group({
 function LessonRow({
   lesson,
   folders,
-  pending,
   run,
   move,
   dragging,
@@ -628,13 +634,8 @@ function LessonRow({
             <Dots />
           </MenuTrigger>
           <MenuContent>
-            <MenuItem disabled={pending} onClick={() => run(() => previewLesson(lesson.id))}>
-              Preview as a learner
-            </MenuItem>
-            <MenuItem
-              disabled={pending}
-              onClick={() => run(() => copyLesson(lesson.id), `Copied ${lesson.title}.`)}
-            >
+            <MenuItem onClick={() => run(() => previewLesson(lesson.id))}>Preview as a learner</MenuItem>
+            <MenuItem onClick={() => run(() => copyLesson(lesson.id), `Copied ${lesson.title}.`)}>
               Copy
             </MenuItem>
             <MenuLinkItem href={`/dashboard/lessons/${lesson.id}/export`} download>
@@ -646,11 +647,7 @@ function LessonRow({
                 <MenuGroup>
                   <MenuLabel>Move to</MenuLabel>
                   {places.map((place) => (
-                    <MenuItem
-                      key={place.id}
-                      disabled={pending}
-                      onClick={() => move(lesson, place.id || null)}
-                    >
+                    <MenuItem key={place.id} onClick={() => move(lesson, place.id || null)}>
                       {place.name}
                     </MenuItem>
                   ))}
@@ -660,7 +657,6 @@ function LessonRow({
             <MenuSeparator />
             <MenuItem
               destructive
-              disabled={pending}
               onClick={() => {
                 const message =
                   lesson.learnerCount > 0
