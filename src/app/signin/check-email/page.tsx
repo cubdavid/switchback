@@ -13,8 +13,8 @@ export default function CheckEmailPage() {
       >
         <h1 className="text-2xl font-semibold">Check your email</h1>
         <p className="text-muted-foreground">
-          We sent you a sign-in link. Open the link on this device to finish signing in. The link works once
-          and expires in 24 hours.
+          If this email is on the instructor list, a sign-in link is on the way. Open the link on this device
+          to finish signing in. The link works once and expires in 24 hours.
         </p>
       </main>
     </>

@@ -30,6 +30,11 @@ export default function HomePage() {
             Instructor sign in
           </Link>
         </div>
+        <p className="text-sm">
+          <Link href="/privacy" className="font-medium underline underline-offset-4">
+            Privacy
+          </Link>
+        </p>
       </main>
     </>
   );

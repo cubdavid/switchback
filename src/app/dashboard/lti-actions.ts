@@ -30,6 +30,14 @@ export async function removeLtiPlatform(id: string) {
   return result;
 }
 
+export async function setLtiPlatformActive(id: string, active: boolean) {
+  const me = await currentInstructor();
+  if (!me) return SIGNED_OUT;
+  const result = await lti.setPlatformActive(me, String(id ?? "").slice(0, 100), active === true);
+  if (result.ok) revalidatePath("/dashboard/lti");
+  return result;
+}
+
 export async function saveLmsEmail(email: string) {
   const me = await currentInstructor();
   if (!me) return SIGNED_OUT;

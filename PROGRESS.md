@@ -535,9 +535,61 @@ Open items (Stage 11):
 - No email or push notice for a mention. The badge shows on the next visit.
 - Notes are for video lessons only, not Trail quiz sections.
 
+### Stage 11: hardening and deploy
+
+Built (2026-12-12):
+
+- Rate limits in Postgres (`RateLimit`, hashed keys, fails open): join forms and SCORM entry
+  (2,000 per 10 minutes per address), sign-in (20 per 15 minutes per address, 5 per email),
+  LTI login (600 per minute per address), discussion posts (20 per minute per learner), backups
+  (6 per hour), learner deletions (60 per hour).
+- Sign-in: Google only in production unless `EMAIL_SERVER` is set. The form gives the same answer
+  for every address. A direct post to the Auth.js email endpoint is refused.
+- Preview builds skip migrations and the demo seed unless `PREVIEW_HAS_OWN_DATABASE=1`.
+- Backup: Dashboard, Data and backup, Download a backup (`/dashboard/backup`). One JSON file with
+  the instructor's lessons, Trails, learners, answers, scores, posts and notes. No secrets.
+- Learner record search and deletion on the same page (FERPA). Covers LMS students who opened a
+  link and never started, and learners with no rows left.
+- Public privacy notice at `/privacy`, linked from the home page, sign-in and both join forms.
+- "Start as someone else" is hidden for learners who arrive from an LMS.
+- LTI: LMS addresses must be public hosts (`isPublicHost`), an off switch per LMS, a 24 hour
+  sign-in for LMS learners with an "open from your course again" message when it ends, and a
+  signing key that survives an `ENCRYPTION_KEY` rotation.
+- Keep-alive GitHub workflow (daily call to `/api/health`).
+- `LAUNCH.md`: the owner's checklist (Google sign-in, preview database, secret rotation, backups).
+
+Checks: lint, typecheck, 246 unit tests, build, 56 end-to-end tests (axe on `/privacy` and
+`/dashboard/data`, 320 pixel reflow on both).
+
+Fresh-eyes security review (subagent): 17 findings. Fixed: LMS token swapped for a 180 day
+cookie, Auth.js endpoint bypassing the sign-in limit, unbounded limiter rows on sign-in, learner
+rows no instructor was able to find or delete, a delete that reached another instructor's rows,
+the expired LMS session leading to an unlinked record, sign-in timing, a join limit too low for a
+large lecture, the limiter failing open after a failed sweep, IPv6 and trailing-dot gaps in the
+host check, a turned-off LMS shadowing an active one, focus loss in the delete question, a test
+that depended on the clock hour.
+
+Not fixed, by choice:
+
+- `signInEmail` counts per email, so a stranger is able to hold an instructor's email sign-in at
+  "too many" (5 posts every 15 minutes). Production uses Google, where this does not apply.
+- Limits by address trust Vercel's headers. On another host a caller could pick its own bucket.
+- Any instructor on the allowlist is able to turn an LMS off for everyone (same model as add and
+  remove). One instructor today.
+- The backup is built in memory. Not tested with a full term of data on Vercel.
+- `npm audit --omit=dev`: 8 high advisories (nodemailer through Auth.js, `effect` and
+  `deepmerge-ts` through the Prisma CLI). None is reachable: recipients are allowlisted and the
+  CLI runs at build time only. No fix is published for nodemailer under Auth.js.
+- OIDC state is not bound to the browser. `lmsEmail` is unverified. AI drafts two-tab edges.
+  Stored attempt totals are not refreshed when settings change. Editor form errors are not tied
+  to fields.
+
+Production: not deployed. Merging to `main` runs the `hardening` migration (one new table, one new
+column, additive) on the production database.
+
 ## Next
 
-Stage 11, hardening and deploy.
+Owner: work through `LAUNCH.md`. Then Stage 12, optional extras, only when asked.
 
 ## How to run
 
@@ -564,7 +616,8 @@ Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm r
   merged 2026-12-10). The owner confirmed the embed code loads inside a Canvas page from this
   address (2026-12-11). Preview addresses sit behind the Vercel login wall and never load in
   Canvas. Do instructor work and copy embed codes on the production address.
-- Production and preview builds share one Supabase database. Separate them in Stage 11.
+- Production and preview builds share one Supabase database until the owner does step 2 of
+  `LAUNCH.md`. Preview builds skip migrations until then.
 
 - The demo video plays (owner confirmed on the Vercel preview, 2026-12-10).
 - The real YouTube and Vimeo players are unreachable from the cloud session and from CI. Automated
@@ -573,9 +626,8 @@ Checks: `npm run lint && npm run typecheck && npm test && npm run build && npm r
 - Desktop puts the panel left of the video, while the page order for keyboards and screen readers
   is video first, panel second. Review in the Stage 9 audit.
 - Interaction timestamps in the seed are evenly spaced placeholders, not matched to the narration.
-- Production email for magic links is not set up. Needs an SMTP provider with a free tier before
-  Stage 11. Google sign-in needs OAuth credentials from the owner.
-- `npm audit` reports advisories in dev dependencies. Review in Stage 11.
+- Production sign-in needs Google OAuth credentials from the owner (`LAUNCH.md` step 1).
+- `npm audit`: reviewed in Stage 11 (see that section).
 
 Deferred from the Stage 0 review:
 

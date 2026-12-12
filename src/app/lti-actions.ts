@@ -1,6 +1,6 @@
 "use server";
 
-import { verifyLearnerToken } from "@/lib/learner-session";
+import { LMS_SESSION_MAX_AGE, verifyLearnerToken } from "@/lib/learner-session";
 import { db } from "@/lib/db";
 import { signInLearner } from "@/server/play";
 
@@ -10,8 +10,11 @@ import { signInLearner } from "@/server/play";
  */
 export async function claimLearner(token: string): Promise<{ ok: boolean }> {
   const id = await verifyLearnerToken(String(token ?? "").slice(0, 2000));
-  const learner = id ? await db.learner.findUnique({ where: { id }, select: { id: true } }) : null;
+  const learner = id
+    ? await db.learner.findUnique({ where: { id }, select: { id: true, ltiUserId: true } })
+    : null;
   if (!learner) return { ok: false };
-  await signInLearner(learner.id);
+  // Only LMS launches hand out these tokens, and an LMS session stays short.
+  await signInLearner(learner.id, LMS_SESSION_MAX_AGE);
   return { ok: true };
 }

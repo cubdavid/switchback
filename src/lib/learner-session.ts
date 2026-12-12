@@ -14,13 +14,23 @@ function key(secret = process.env.AUTH_SECRET): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export async function signLearnerToken(learnerId: string, secret?: string): Promise<string> {
+/**
+ * A learner who arrives from an LMS gets a short session: the LMS signs them in again on every
+ * launch, so a long-lived token would only be a risk.
+ */
+export const LMS_SESSION_MAX_AGE = 24 * 60 * 60;
+
+export async function signLearnerToken(
+  learnerId: string,
+  secret?: string,
+  maxAgeSec: number = LEARNER_COOKIE_MAX_AGE,
+): Promise<string> {
   return new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(learnerId)
     .setAudience(AUDIENCE)
     .setIssuedAt()
-    .setExpirationTime(`${MAX_AGE_DAYS}d`)
+    .setExpirationTime(`${maxAgeSec}s`)
     .sign(key(secret));
 }
 

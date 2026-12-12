@@ -28,6 +28,7 @@ import type { SkipSegment } from "@/lib/player/engine";
 import { answerSchemas, AUTO_GRADED, gradeAnswer, pointsEarned, roundScore } from "@/lib/player/grading";
 import { resolveJump, validJump } from "@/lib/player/jumps";
 import { participationScorer } from "@/server/notes-score";
+import { hit } from "@/server/rate-limit";
 import { toPublicBody } from "@/lib/player/public";
 import type {
   AttemptView,
@@ -55,7 +56,7 @@ const lessonInclude = {
 } satisfies Prisma.LessonInclude;
 
 type PlayableLesson = Prisma.LessonGetPayload<{ include: typeof lessonInclude }>;
-type Learner = { id: string; name: string; isPreview?: boolean };
+type Learner = { id: string; name: string; isPreview?: boolean; ltiUserId?: string | null };
 
 /**
  * A lesson learners may open: a published video lesson, or the questions of a section in a
@@ -161,7 +162,10 @@ export async function resolveLearner(token?: string | null): Promise<Learner | n
   const jar = await cookies();
   const id = (await verifyLearnerToken(jar.get(LEARNER_COOKIE)?.value)) ?? (await verifyLearnerToken(token));
   if (!id) return null;
-  return db.learner.findUnique({ where: { id }, select: { id: true, name: true, isPreview: true } });
+  return db.learner.findUnique({
+    where: { id },
+    select: { id: true, name: true, isPreview: true, ltiUserId: true },
+  });
 }
 
 /** Creates a share-link learner and signs them in. Returns the token for the fallback path. */
@@ -203,9 +207,12 @@ export async function readScormWho(): Promise<string | null> {
 }
 
 /** Signs this browser in as an existing learner (used by the instructor preview). */
-export async function signInLearner(learnerId: string): Promise<void> {
-  const token = await signLearnerToken(learnerId);
-  (await cookies()).set(LEARNER_COOKIE, token, { ...cookieOptions(), maxAge: LEARNER_COOKIE_MAX_AGE });
+export async function signInLearner(
+  learnerId: string,
+  maxAgeSec: number = LEARNER_COOKIE_MAX_AGE,
+): Promise<void> {
+  const token = await signLearnerToken(learnerId, undefined, maxAgeSec);
+  (await cookies()).set(LEARNER_COOKIE, token, { ...cookieOptions(), maxAge: maxAgeSec });
 }
 
 /** Signs the learner out of this browser. Their answers and scores stay with the instructor. */
@@ -337,6 +344,7 @@ async function toSession(
   };
   return {
     learnerName: learner.name,
+    fromLms: Boolean(learner.ltiUserId),
     attempt: view,
     interactions: lesson.interactions.map((i) => ({
       id: i.id,
@@ -359,7 +367,7 @@ export async function getVisitor(lesson: PlayableLesson): Promise<Visitor> {
   const learner = await resolveLearner();
   if (!learner) return { kind: "new" };
   const attempt = await latestAttempt(lesson.id, learner.id);
-  if (!attempt) return { kind: "returning", learnerName: learner.name };
+  if (!attempt) return { kind: "returning", learnerName: learner.name, fromLms: Boolean(learner.ltiUserId) };
   return { kind: "active", session: await toSession(lesson, learner, attempt) };
 }
 
@@ -621,6 +629,8 @@ export async function addPost(
   const text = body.trim();
   if (!text) return { ok: false, error: "Write something before posting." };
   if (text.length > 5000) return { ok: false, error: "Keep posts under 5,000 characters." };
+  const limited = await hit("discussionPost", learner.id);
+  if (!limited.ok) return limited;
   if (parentId) {
     const parent = await db.discussionPost.findFirst({
       where: { id: parentId, interactionId, hidden: false },

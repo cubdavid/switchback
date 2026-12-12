@@ -51,6 +51,9 @@ test("public and learner screens pass the automated accessibility checks", async
   await scan(page, "sign in");
   await page.goto("/signin/check-email");
   await scan(page, "check email");
+  await page.goto("/privacy");
+  await expect(main(page).getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
+  await scan(page, "privacy");
   await page.goto("/l/no-such-lesson");
   await scan(page, "not found");
 
@@ -142,6 +145,19 @@ test("instructor screens pass the automated accessibility checks", async ({ page
   await page.goto("/dashboard/lti");
   await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
   await scan(page, "lti connection");
+  await page.goto("/dashboard/data");
+  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+  await scan(page, "data and backup");
+  await page.getByLabel("Name or email").fill("example.com");
+  await page.getByRole("button", { name: "Find learners" }).click();
+  await expect(page.getByTestId("records-list")).toBeVisible();
+  await page
+    .getByRole("button", { name: /^Delete record: / })
+    .first()
+    .click();
+  await expect(page.getByRole("button", { name: "Keep it" })).toBeVisible();
+  await scan(page, "learner records with a delete question open");
+  await page.getByRole("button", { name: "Keep it" }).click();
 
   // Trail editor and Trail grades.
   await page.goto("/dashboard");
@@ -171,6 +187,8 @@ test.describe("reflow at 320 pixels", () => {
     await fits(page, "home");
     await page.goto("/signin");
     await fits(page, "sign in");
+    await page.goto("/privacy");
+    await fits(page, "privacy");
     await page.goto("/l/e2e-captions");
     await expect(page.getByLabel("Your name")).toBeVisible();
     await fits(page, "lesson join form");
@@ -222,6 +240,12 @@ test.describe("reflow at 320 pixels", () => {
     await page.goto("/dashboard/lti");
     await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
     await fits(page, "lti connection");
+    await page.goto("/dashboard/data");
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await page.getByLabel("Name or email").fill("example.com");
+    await page.getByRole("button", { name: "Find learners" }).click();
+    await expect(page.getByTestId("records-status")).not.toBeEmpty();
+    await fits(page, "data and backup");
     await page.goto("/dashboard");
     await page.locator('main:visible a[href^="/dashboard/trails/"]').first().click();
     await expect(page).toHaveURL(/\/dashboard\/trails\/[^/]+$/);
