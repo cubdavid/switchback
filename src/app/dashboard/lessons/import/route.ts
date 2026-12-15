@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { currentInstructor } from "@/auth";
+import { H5P_UPLOAD_KIND, h5pToLessonFile } from "@/lib/lesson/h5p";
 import { MAX_LESSON_FILE_BYTES } from "@/lib/lesson/transfer";
 import { importLesson } from "@/server/lesson-transfer";
 import { hit } from "@/server/rate-limit";
@@ -7,8 +8,17 @@ import { hit } from "@/server/rate-limit";
 const json = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
+function readUpload(text: string): { h5p: unknown; content: unknown } | null {
+  try {
+    const raw = JSON.parse(text) as { kind?: unknown; h5p?: unknown; content?: unknown } | null;
+    return raw?.kind === H5P_UPLOAD_KIND ? { h5p: raw.h5p, content: raw.content } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Makes a new draft lesson from an exported lesson file. The body is the file's text. A route
+ * Makes a new draft lesson from an exported lesson file or an H5P Interactive Video. The body is the file's text. A route
  * (not a server action) because a file with captions is larger than the action body limit.
  */
 export async function POST(request: Request) {
@@ -39,8 +49,19 @@ export async function POST(request: Request) {
       413,
     );
   }
-  const result = await importLesson(instructor, text, host);
+  // An H5P file arrives as the two JSON files the browser took out of the archive. It is
+  // translated to a lesson file here, then checked like any other import.
+  let lessonText = text;
+  let skipped: string[] = [];
+  const upload = text.includes(H5P_UPLOAD_KIND) ? readUpload(text) : null;
+  if (upload) {
+    const converted = h5pToLessonFile(upload.h5p, upload.content);
+    if (!converted.ok) return json(converted, 400);
+    lessonText = JSON.stringify(converted.file);
+    skipped = converted.skipped.slice(0, 200);
+  }
+  const result = await importLesson(instructor, lessonText, host);
   if (!result.ok) return json(result, 400);
   revalidatePath("/dashboard", "layout");
-  return json(result);
+  return json({ ...result, skipped });
 }

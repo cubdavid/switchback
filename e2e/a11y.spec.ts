@@ -2,6 +2,7 @@ import { readFile, rm } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { E2E_INSTRUCTOR, MAGIC_LINK_FILE } from "../playwright.config";
+import { h5pInteractiveVideo } from "./support/h5p";
 
 // The automated part of the accessibility audit: axe checks every screen against WCAG 2.1 A and
 // AA. Keyboard and screen reader behavior is covered by the
@@ -113,6 +114,15 @@ test("instructor screens pass the automated accessibility checks", async ({ page
   await scan(page, "dashboard lesson menu");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
+  // The list of parts an H5P import left out.
+  await page.getByTestId("import-file").setInputFiles({
+    name: "axe.h5p",
+    mimeType: "application/zip",
+    buffer: h5pInteractiveVideo("Axe H5P import"),
+  });
+  await expect(page.getByTestId("import-report")).toBeVisible();
+  await scan(page, "dashboard H5P import report");
+  await page.getByRole("button", { name: "Close this list" }).click();
 
   // Lesson editor: every section, with a question open in Build.
   await page.getByRole("link", { name: "E2E AI lesson", exact: true }).click();

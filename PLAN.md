@@ -118,3 +118,4 @@ See `prisma/schema.prisma`. Summary:
 | 2026-12-12 | Lesson files hold content only: no learners, no scores, no IDs | Owner choice. A file is safe to hand to a colleague |
 | 2026-12-12 | Redesign keeps the Alpenglow blue and yellow. Dark appearance follows the device | Owner choice. Blue is for actions, yellow marks the current place |
 | 2026-12-12 | Folder open and closed state is kept in the browser, not the database | No migration. The state is a view preference, not course data |
+| 2026-12-15 | H5P import covers the Interactive Video type only, and the browser unpacks the file | Owner request. It is the one H5P type that matches a Switchback lesson. Packages are larger than a request may be |

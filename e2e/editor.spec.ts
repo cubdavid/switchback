@@ -1,6 +1,7 @@
 import { readFile, rm } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { E2E_INSTRUCTOR, MAGIC_LINK_FILE } from "../playwright.config";
+import { h5pInteractiveVideo, h5pOtherType } from "./support/h5p";
 
 async function signIn(page: Page) {
   await rm(MAGIC_LINK_FILE, { force: true });
@@ -347,4 +348,48 @@ test("closing a question with a change the server refuses asks first", async ({ 
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Edit Multiple Choice" })).toHaveCount(0);
   await expect(page.getByRole("listitem").filter({ hasText: "Which way does water run?" })).toBeVisible();
+});
+
+test("an H5P Interactive Video imports as a draft and lists what did not come over", async ({ page }) => {
+  await signIn(page);
+  const title = `H5P soil ${Date.now()}`;
+  await page.getByTestId("import-file").setInputFiles({
+    name: "soil.h5p",
+    mimeType: "application/zip",
+    buffer: h5pInteractiveVideo(title),
+  });
+  const report = page.getByTestId("import-report");
+  await expect(report.getByRole("heading")).toContainText(title);
+  await expect(report.getByRole("heading")).toBeFocused();
+  await expect(report).toContainText("1 part of the H5P file did not come over");
+  await expect(report.getByRole("listitem")).toHaveText([
+    "Sort the horizons at 1:00: Switchback has no matching question type.",
+  ]);
+  await report.getByRole("link", { name: "Open the lesson" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await expect(page.getByText("Draft", { exact: true }).first()).toBeVisible();
+  const rows = page.locator("main:visible ol").getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("0:12");
+  await expect(rows.nth(0)).toContainText("Which layer holds the most roots?");
+  await expect(rows.nth(1)).toContainText("Fill in the Blank");
+  await expect(rows.nth(2)).toContainText("Clay drains fast.");
+  // The blank kept its two accepted answers.
+  await rows.nth(1).getByRole("button").click();
+  await expect(page.getByRole("heading", { name: "Edit Fill in the Blank" })).toBeVisible();
+  await expect(page.locator("main:visible textarea").first()).toHaveValue("Water runs [downhill|down].");
+
+  // Another H5P type is refused by name.
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your lessons" })).toBeVisible();
+  // The list is still on the dashboard, for rebuilding the missing part.
+  await expect(page.locator("main:visible").getByTestId("import-report")).toContainText("Sort the horizons");
+  await page.getByTestId("import-file").setInputFiles({
+    name: "slides.h5p",
+    mimeType: "application/zip",
+    buffer: h5pOtherType(),
+  });
+  await expect(alert(page)).toContainText(
+    "This H5P file is CoursePresentation. Switchback imports the Interactive Video type only.",
+  );
 });

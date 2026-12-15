@@ -37,7 +37,9 @@ import {
 } from "@/lib/dashboard/folders";
 import type { DashboardData, DashboardLesson } from "@/lib/editor/types";
 import { thenFocusMain } from "@/lib/focus";
+import { H5P_FILES, H5P_UPLOAD_KIND, MAX_H5P_JSON_BYTES } from "@/lib/lesson/h5p";
 import { MAX_LESSON_FILE_BYTES } from "@/lib/lesson/transfer";
+import { looksLikeZip, readZipText } from "@/lib/zip-read";
 
 // The instructor's lessons, grouped in folders that open and close. A lesson moves to a folder
 // by dragging its row, or from its "More" menu (the keyboard and touch way). Secondary actions
@@ -45,6 +47,9 @@ import { MAX_LESSON_FILE_BYTES } from "@/lib/lesson/transfer";
 
 const selectClass =
   "h-9 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+type ImportReport = { id: string; title: string; skipped: string[] };
+const REPORT_KEY = "sb_import_report";
+const MAX_H5P_FILE_BYTES = 200 * 1024 * 1024;
 const DRAG_TYPE = "application/x-switchback-lesson";
 const OOPS = "Something went wrong. Try again.";
 
@@ -70,6 +75,26 @@ const readClosed = () => {
     return "";
   }
 };
+const readReport = () => {
+  try {
+    return window.sessionStorage.getItem(REPORT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+function parseReport(stored: string): ImportReport | null {
+  try {
+    const saved = JSON.parse(stored || "null") as ImportReport | null;
+    if (!saved || typeof saved.id !== "string" || !Array.isArray(saved.skipped)) return null;
+    return {
+      id: saved.id,
+      title: String(saved.title ?? ""),
+      skipped: saved.skipped.filter((line) => typeof line === "string"),
+    };
+  } catch {
+    return null;
+  }
+}
 function writeClosed(next: string[]) {
   try {
     window.localStorage.setItem(CLOSED_KEY, JSON.stringify(next));
@@ -126,6 +151,20 @@ export function DashboardView({ data }: { data: DashboardData }) {
   const [panel, setPanel] = useState<Panel>(data.lessons.length === 0 ? "lesson" : null);
   const [dragging, setDragging] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // The list of parts an H5P import left out. Kept for this browser tab, so it is still here
+  // after a visit to the editor, until the instructor closes it.
+  const imported = parseReport(useSyncExternalStore(subscribe, readReport, () => ""));
+  const reportRef = useRef<HTMLHeadingElement>(null);
+  const keepImported = (report: ImportReport | null) => {
+    try {
+      if (report) window.sessionStorage.setItem(REPORT_KEY, JSON.stringify(report));
+      else window.sessionStorage.removeItem(REPORT_KEY);
+    } catch {
+      // Storage is blocked. The count was announced, and the lesson is on the dashboard.
+    }
+    window.dispatchEvent(new Event(EVENT));
+    if (report) window.setTimeout(() => reportRef.current?.focus(), 50);
+  };
 
   const stored = useSyncExternalStore(subscribe, readClosed, () => "");
   const closed = parseClosed(stored);
@@ -160,26 +199,81 @@ export function DashboardView({ data }: { data: DashboardData }) {
     );
   };
 
+  /**
+   * The text to send for a chosen file. An H5P file is a zip folder that can be far larger than
+   * a request may be, so the browser takes out the two small files that describe the activity.
+   */
+  async function uploadText(file: File): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+    const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    if (!looksLikeZip(head)) {
+      if (/\.h5p$/i.test(file.name)) {
+        return { ok: false, error: "This file is not a readable H5P package. Download it from H5P again." };
+      }
+      if (file.size > MAX_LESSON_FILE_BYTES) {
+        return {
+          ok: false,
+          error: "This file is larger than 4 MB. Remove a caption track and export again.",
+        };
+      }
+      return { ok: true, text: await file.text() };
+    }
+    if (file.size > MAX_H5P_FILE_BYTES) {
+      return {
+        ok: false,
+        error:
+          "This H5P file is larger than 200 MB, so it holds its own video. Switchback plays YouTube and Vimeo videos only.",
+      };
+    }
+    const unpacked = await readZipText(
+      new Uint8Array(await file.arrayBuffer()),
+      [...H5P_FILES],
+      MAX_H5P_JSON_BYTES,
+    );
+    if (!unpacked.ok) return unpacked;
+    const [h5p, content] = H5P_FILES.map((name) => unpacked.files.get(name));
+    if (h5p === undefined || content === undefined) {
+      return { ok: false, error: "This zip file is not an H5P package. Choose a file that ends in .h5p." };
+    }
+    try {
+      return {
+        ok: true,
+        text: JSON.stringify({ kind: H5P_UPLOAD_KIND, h5p: JSON.parse(h5p), content: JSON.parse(content) }),
+      };
+    } catch {
+      return { ok: false, error: "This H5P file is damaged. Download it from H5P again." };
+    }
+  }
+
   async function importFile(file: File) {
     setError(null);
-    if (file.size > MAX_LESSON_FILE_BYTES) {
-      setError("This file is larger than 4 MB. Remove a caption track and export again.");
-      return;
-    }
+    keepImported(null);
     startTransition(async () => {
       try {
+        const upload = await uploadText(file);
+        if (!upload.ok) return setError(upload.error);
         const response = await fetch("/dashboard/lessons/import", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: await file.text(),
+          body: upload.text,
         });
         const result = (await response.json()) as {
           ok: boolean;
           error?: string;
           id?: string;
           title?: string;
+          skipped?: string[];
         };
         if (!result.ok || !result.id) return setError(result.error ?? OOPS);
+        if (result.skipped && result.skipped.length > 0) {
+          // Some parts had no match. Say which before the editor opens.
+          const count = result.skipped.length;
+          say(
+            `Imported ${result.title} as a draft. ${count} ${count === 1 ? "part" : "parts"} did not come over.`,
+          );
+          keepImported({ id: result.id, title: result.title ?? "", skipped: result.skipped });
+          router.refresh();
+          return;
+        }
         say(`Imported ${result.title}. The lesson opens as a draft.`);
         router.push(`/dashboard/lessons/${result.id}`);
       } catch {
@@ -224,10 +318,10 @@ export function DashboardView({ data }: { data: DashboardData }) {
         <input
           ref={fileRef}
           type="file"
-          accept=".json,application/json"
+          accept=".json,.h5p,application/json"
           className="sr-only"
           tabIndex={-1}
-          aria-label="Lesson file to import"
+          aria-label="Lesson file to import (Switchback lesson file or H5P Interactive Video)"
           data-testid="import-file"
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -262,6 +356,36 @@ export function DashboardView({ data }: { data: DashboardData }) {
         >
           {error}
         </p>
+      )}
+
+      {imported && (
+        <section
+          aria-labelledby="import-report"
+          className="flex flex-col gap-3 surface p-5"
+          data-testid="import-report"
+        >
+          <h2 id="import-report" ref={reportRef} tabIndex={-1} className="text-lg font-semibold">
+            Imported “{imported.title}” as a draft
+          </h2>
+          <p className="text-sm">
+            {imported.skipped.length} {imported.skipped.length === 1 ? "part" : "parts"} of the H5P file did
+            not come over. Rebuild {imported.skipped.length === 1 ? "it" : "them"} in the editor if you need{" "}
+            {imported.skipped.length === 1 ? "it" : "them"}.
+          </p>
+          <ul className="list-disc pl-5 text-sm text-muted-foreground">
+            {imported.skipped.map((line, n) => (
+              <li key={n}>{line}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/dashboard/lessons/${imported.id}`} className={buttonVariants()}>
+              Open the lesson
+            </Link>
+            <Button type="button" variant="ghost" onClick={() => keepImported(null)}>
+              Close this list
+            </Button>
+          </div>
+        </section>
       )}
 
       {panel === "lesson" && (
@@ -377,11 +501,13 @@ export function DashboardView({ data }: { data: DashboardData }) {
         />
       )}
 
-      {data.folders.length > 0 && data.lessons.length > 0 && (
-        <p className="text-sm text-muted-foreground">
-          Drag a lesson onto a folder to move it. On a keyboard or a phone, use More, then Move to.
-        </p>
-      )}
+      <p className="text-sm text-muted-foreground">
+        {data.folders.length > 0 && data.lessons.length > 0 && (
+          <>Drag a lesson onto a folder to move it. On a keyboard or a phone, use More, then Move to. </>
+        )}
+        Import lesson takes a Switchback lesson file (.switchback.json) or an H5P Interactive Video file
+        (.h5p).
+      </p>
     </div>
   );
 }

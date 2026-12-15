@@ -78,6 +78,8 @@ A stage is done only when lint, typecheck, unit tests, build and e2e all pass.
   `.github/workflows/keep-alive.yml`: daily call to `/api/health`.
 - `src/lib/lesson/transfer.ts`: the lesson file (export and import, content only, tested).
   `src/server/lesson-transfer.ts` and `/dashboard/lessons/[id]/export`, `/dashboard/lessons/import`.
+  `src/lib/lesson/h5p.ts`: H5P Interactive Video to lesson file (tested). `src/lib/zip-read.ts`:
+  reads named files out of a zip, in the browser (tested). `e2e/support/h5p.ts`: test packages.
 - `src/lib/dashboard/folders.ts`: open and closed folder state (tested).
   `src/components/dashboard/dashboard-view.tsx`: accordion folders, drag and drop, More menus.
 - `src/lib/editor/autosave.ts` (tested) and `src/components/editor/use-auto-save.ts`: editor
@@ -144,7 +146,8 @@ Data and safety
   Trails, and the `Learner` row only when no other instructor holds work from that learner.
 - A lesson file never holds learner data, row IDs or secrets. An import passes the same checks as
   the editor (`validateClip`, `validateInteraction`, `parseLessonSettings`) and always makes a
-  draft owned by the signed-in instructor.
+  draft owned by the signed-in instructor. An H5P import is translated to a lesson file first and
+  then takes the same path. A fill-in sentence from H5P must never keep a starred answer.
 - Keep `/privacy` true. Change the page in the same commit as any change to what is stored about
   learners or who sees it.
 - Addresses an instructor types for an LMS must pass `isPublicHost` (`src/lib/lti/lti.ts`) before

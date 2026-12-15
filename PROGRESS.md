@@ -638,6 +638,32 @@ Not proven:
 - The design review cites judgment, not Apple's pages (the skill's reference files were not on
   this machine).
 
+### H5P Interactive Video import (owner request, 2026-12-15)
+
+Built:
+
+- Import lesson on the dashboard also takes an `.h5p` file of the Interactive Video type.
+- The browser opens the zip and sends only `h5p.json` and `content/content.json`, so the size of
+  the package does not matter (limit 200 MB). The server translates them to a lesson file and
+  runs the normal import checks. The result is a draft.
+- What comes over: the YouTube or Vimeo address, Multiple Choice (one or several right answers),
+  Single Choice Set, True/False, Fill in the Blanks, Free Text and Essay (as Free Response), Text
+  (as Reflective Pause), https links, times and choice feedback.
+- What does not: a video stored inside the file (the import is refused with the reason), drag and
+  drop, mark the words, hotspots, the summary task, crossroads, jumps to another time, pictures
+  stored inside the file, tips. Each left-out part is listed after the import, and the list stays
+  on the dashboard for the browser tab until closed.
+
+Checks: lint, typecheck, 268 unit tests, build, 60 end-to-end tests.
+
+Fresh-eyes review (subagent): fixed an answer left visible to learners when a question had more
+than 20 blanks, slow patterns on hostile text, one bad item stopping the whole import, HTML
+entities in answers, a dead http link, a wrong right-answer in a Single Choice Set with an empty
+first answer, focus on the report.
+
+Not proven: a real H5P file. The format comes from the published H5P structure, and the tests use
+packages built by hand. H5P's escaped `\/` and `\:` inside blanks are not handled.
+
 ## Next
 
 Owner: click through the checklist, then approve the merge. Then `LAUNCH.md`. Stage 12 only when
